@@ -20,7 +20,10 @@
     "wrongPassword": "Helytelen jelszó. Kérjük, próbálja újra.",
     "bannerCompact": "Támogatás itt:",
     "bannerRemove": "Sáv eltávolítása",
-    "bannerRemoveCompact": "Eltávolítás"
+    "bannerRemoveCompact": "Eltávolítás",
+    "bannerRemoveTemporarily": "Ideiglenes eltávolítás",
+    "bannerRemoveDescription": "Az Open Drone Log egy ingyenes, nyílt forráskódú alkalmazás, fizetős funkciók nélkül, amelyet a közösség támogatása tart fenn. Egy kis összegű, egyszeri hozzájárulással véglegesen eltávolíthatod ezt a sávot. A támogatásod segít finanszírozni a jövőbeli frissítéseket, új funkciókat, hibajavításokat és a szerverek karbantartási költségeit. A projekt támogatásáért egy csillogó támogatói jelvényt is kapsz az alkalmazásban.",
+    "bannerExistingCode": "Ha már támogattad a projektet, és megkaptad a támogatói jelvényed kódját, add meg ezt a kódot az alkalmazás beállításainál. Ha bármilyen problémád van a támogatói jelvényeddel, írj nekem egy e-mailt segítségért."
   },
   "dashboard": {
     "individual": "Repülések",

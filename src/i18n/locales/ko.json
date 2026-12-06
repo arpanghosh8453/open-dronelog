@@ -20,7 +20,10 @@
     "wrongPassword": "비밀번호가 올바르지 않습니다. 다시 시도해 주세요.",
     "bannerCompact": "후원하기:",
     "bannerRemove": "배너 숨기기",
-    "bannerRemoveCompact": "숨기기"
+    "bannerRemoveCompact": "숨기기",
+    "bannerRemoveTemporarily": "일시적으로 숨기기",
+    "bannerRemoveDescription": "Open Drone Log는 모든 기능을 무료로 사용할 수 있는 오픈 소스 애플리케이션으로, 커뮤니티의 후원으로 유지됩니다. 프로젝트에 소액을 한 번 후원하면 이 배너를 영구적으로 숨길 수 있습니다. 후원금은 향후 업데이트, 새로운 기능 개발, 버그 수정 및 서버 유지 관리 비용에 사용됩니다. 프로젝트를 후원하면 앱에서 반짝이는 후원자 배지도 받을 수 있습니다.",
+    "bannerExistingCode": "이미 프로젝트를 후원하고 후원자 배지 코드를 받으셨다면 앱 설정 화면에서 해당 코드를 입력해 주세요. 후원자 배지에 문제가 있으면 저에게 지원 요청 이메일을 보내 주세요."
   },
   "dashboard": {
     "individual": "비행",

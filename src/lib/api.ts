@@ -1424,3 +1424,8 @@ export function absoluteMcpEndpoint(endpoint: string | null): string {
   if (!endpoint) return '';
   return new URL(endpoint, new URL(API_BASE, window.location.href)).href;
 }
+
+/** Process identity for resetting temporary banner dismissal after a server restart. */
+export async function getServerInstance(): Promise<string> {
+  return fetchJson<string>('/server-instance', { cache: 'no-store' });
+}

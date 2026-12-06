@@ -20,7 +20,10 @@
     "wrongPassword": "Yanlış şifre. Lütfen tekrar deneyin.",
     "bannerCompact": "Destek olun:",
     "bannerRemove": "Bannerı kaldır",
-    "bannerRemoveCompact": "Kaldır"
+    "bannerRemoveCompact": "Kaldır",
+    "bannerRemoveTemporarily": "Geçici olarak kaldır",
+    "bannerRemoveDescription": "Open Drone Log, tüm özellikleri ücretsiz olan ve topluluk desteğiyle sürdürülen özgür ve açık kaynaklı bir uygulamadır. Projeye tek seferlik küçük bir katkıda bulunarak bu bannerı kalıcı olarak kaldırabilirsiniz. Katkınız gelecekteki güncellemelerin, yeni özelliklerin, hata düzeltmelerinin ve sunucu bakım maliyetlerinin karşılanmasına yardımcı olur. Projeyi desteklediğinizde uygulamada parlak bir destekçi rozeti de kazanırsınız.",
+    "bannerExistingCode": "Projeyi daha önce desteklediyseniz ve destekçi rozeti kodunuzu aldıysanız, bu kodu uygulamanın ayarlar sayfasına girin. Destekçi rozetinizle ilgili herhangi bir sorun yaşarsanız bana destek talebi içeren bir e-posta gönderin."
   },
   "dashboard": {
     "individual": "Uçuşlar",

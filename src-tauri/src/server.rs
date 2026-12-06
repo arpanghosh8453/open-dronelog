@@ -2902,7 +2902,21 @@ pub(crate) fn build_router_with_mcp(
         endpoint.ok().flatten().or(Some("/mcp".into())),
         Arc::new(move |profile| lookup.db_for_mcp_profile(profile)),
     );
+    // A fresh identity on every server start; no database or profile state is changed.
+    let server_instance = uuid::Uuid::new_v4().to_string();
     let routes = Router::new()
+        .route(
+            "/api/server-instance",
+            get(move || {
+                let instance = server_instance.clone();
+                async move {
+                    (
+                        [(axum::http::header::CACHE_CONTROL, "no-store")],
+                        Json(instance),
+                    )
+                }
+            }),
+        )
         .route(
             "/api/mcp/operation",
             post(mcp_operation).layer(DefaultBodyLimit::max(65536)),

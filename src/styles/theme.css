@@ -281,9 +281,23 @@ body.theme-light .sidebar-collapsed-toggle-btn:hover {
 .support-banner p { margin:0; text-wrap:pretty; }
 .support-banner a { color:rgb(var(--drone-primary)); font-weight:600; text-underline-offset:3px; text-decoration:underline; text-decoration-color:rgb(var(--drone-primary) / .35); }
 .support-banner a:hover { text-decoration-color:currentColor; }
-.support-banner a.support-banner-remove { flex-shrink:0; padding:12px 0; font-size:14px; line-height:1.6; white-space:nowrap; text-decoration-style:dotted; text-decoration-color:currentColor; }
+.support-banner .support-banner-remove { flex-shrink:0; padding:12px 0; font-size:14px; line-height:1.6; white-space:nowrap; color:rgb(var(--drone-primary)); font-weight:600; background:none; border:0; cursor:pointer; text-decoration:underline dotted; text-underline-offset:3px; text-decoration-style:dotted; text-decoration-color:currentColor; }
 .support-banner a.support-banner-action { display:inline-block; padding:1px 8px; margin:-1px 0; border:1px solid rgb(var(--drone-primary) / .42); border-radius:6px; background:rgb(var(--drone-primary) / .1); text-decoration:none; white-space:nowrap; }
 .support-banner a.support-banner-action:hover { background:rgb(var(--drone-primary) / .2); border-color:rgb(var(--drone-primary) / .65); }
-.support-banner a:focus-visible { outline:2px solid rgb(var(--drone-primary)); outline-offset:3px; border-radius:2px; }
+.support-banner :is(a, button):focus-visible { outline:2px solid rgb(var(--drone-primary)); outline-offset:3px; border-radius:2px; }
 .support-banner-separator { display:inline-block; margin:0 12px; color:var(--ui-secondary); }
 @media(max-width:767px) { .support-banner { padding-right:16px; } .support-banner-content { padding:10px 0 10px 16px; font-size:14px; text-align:center; } }
+
+
+/* Support dialog shares the app's Graphite & Blue overlay and action tokens. */
+.support-dialog { width:min(520px, calc(100% - 32px)); max-height:calc(100dvh - 48px); margin:auto; padding:24px; overflow:auto; border:0; border-radius:12px; background:rgb(var(--drone-secondary)); color:var(--ui-text); box-shadow:var(--ui-shadow); }
+.support-dialog::backdrop { background:rgb(0 0 0 / .6); }
+.support-dialog-header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:16px; }
+.support-dialog h2 { margin:0; font-size:18px; font-weight:600; }
+.support-dialog p { margin:0 0 16px; font-size:14px; line-height:1.7; }
+.support-dialog-close { display:flex; align-items:center; justify-content:center; width:36px; height:36px; border-radius:6px; background:transparent; color:var(--ui-secondary); font-size:24px; cursor:pointer; }
+.support-dialog-close:hover { background:var(--ui-hover); color:var(--ui-text); }
+.support-dialog-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:12px; margin-top:24px; }
+.support-dialog-actions :is(a, button) { padding:10px 16px; border-radius:6px; font-size:14px; font-weight:600; text-align:center; text-decoration:none; cursor:pointer; }
+.support-dialog :is(a, button):focus-visible { outline:2px solid rgb(var(--drone-primary)); outline-offset:3px; }
+@media(max-width:480px) { .support-dialog-actions { flex-direction:column; } }

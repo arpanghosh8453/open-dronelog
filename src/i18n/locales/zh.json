@@ -20,7 +20,10 @@
     "wrongPassword": "密码不正确。请重试。",
     "bannerCompact": "支持：",
     "bannerRemove": "移除横幅",
-    "bannerRemoveCompact": "移除"
+    "bannerRemoveCompact": "移除",
+    "bannerRemoveTemporarily": "暂时移除",
+    "bannerRemoveDescription": "Open Drone Log 是一款免费开源的应用，所有功能均可免费使用，并依靠社区的支持进行维护。您只需向项目提供一笔小额的一次性捐助，即可永久移除此横幅。您的支持将帮助支付未来的更新、新功能开发、错误修复和服务器维护费用。支持项目后，您还将在应用中获得一枚闪亮的支持者徽章。",
+    "bannerExistingCode": "如果您之前已经支持过本项目并收到了支持者徽章代码，请在应用设置页面输入该代码。如果您的支持者徽章遇到任何问题，请向我发送电子邮件寻求帮助。"
   },
   "dashboard": {
     "individual": "飞行记录",

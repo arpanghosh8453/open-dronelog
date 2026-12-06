@@ -20,7 +20,10 @@
     "wrongPassword": "Falsches Passwort. Bitte versuchen Sie es erneut.",
     "bannerCompact": "Unterstützen auf",
     "bannerRemove": "Banner entfernen",
-    "bannerRemoveCompact": "Entfernen"
+    "bannerRemoveCompact": "Entfernen",
+    "bannerRemoveTemporarily": "Vorübergehend entfernen",
+    "bannerRemoveDescription": "Open Drone Log ist eine kostenlose Open-Source-Anwendung ohne kostenpflichtige Funktionen, die durch die Unterstützung der Community gepflegt wird. Mit einem kleinen einmaligen Beitrag zum Projekt können Sie dieses Banner dauerhaft entfernen. Ihr Beitrag hilft, zukünftige Updates, neue Funktionen, Fehlerbehebungen und die Kosten für die Serverwartung zu finanzieren. Als Dank erhalten Sie außerdem ein glänzendes Unterstützer-Abzeichen in der Anwendung.",
+    "bannerExistingCode": "Wenn Sie das Projekt bereits unterstützt und Ihren Code für das Unterstützer-Abzeichen erhalten haben, geben Sie diesen Code in den App-Einstellungen ein. Falls Sie Probleme mit Ihrem Unterstützer-Abzeichen haben, senden Sie mir eine Support-E-Mail."
   },
   "dashboard": {
     "individual": "Flüge",

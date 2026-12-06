@@ -20,7 +20,10 @@
     "wrongPassword": "Incorrect password. Please try again.",
     "bannerCompact": "Support on",
     "bannerRemove": "Remove banner",
-    "bannerRemoveCompact": "Remove"
+    "bannerRemoveCompact": "Remove",
+    "bannerRemoveTemporarily": "Remove temporarily",
+    "bannerRemoveDescription": "Open Drone Log is a free and open source application with no feature paywall, maintained by community support. You can remove this banner permanently by giving a small one-time contribution to the project, which helps fund future updates, features, bug fixes, and server maintenance costs. You also get a shiny supporter badge in the application when you support the project.",
+    "bannerExistingCode": "If you have already supported the project before and received your supporter badge code, use that code on the app's settings page. Send me a support email if you have any issues with your supporter badge."
   },
   "dashboard": {
     "individual": "Flights",

@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FiHeart } from 'react-icons/fi';
+import { FiHeart, FiX } from 'react-icons/fi';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 import { useFlightStore } from '@/stores/flightStore';
 import { Dashboard } from '@/components/dashboard/Dashboard';
 import { PasswordInput } from '@/components/ui/PasswordInput';
-import { isWebMode, unlockProfile } from '@/lib/api';
+import { getServerInstance, isWebMode, unlockProfile } from '@/lib/api';
 import { useIsMobileRuntime } from '@/hooks/platform/useIsMobileRuntime';
 
 /** Loading overlay shown during database initialization/migration */
@@ -362,6 +362,39 @@ function App() {
     typeof window !== 'undefined' ? window.innerWidth < 768 : false,
   );
   const isMobileRuntime = useIsMobileRuntime();
+  const bannerDialog = useRef<HTMLDialogElement>(null);
+  const [bannerDismissedAt, setBannerDismissedAt] = useState<number | null>(null);
+
+  // Memory only: reopening/reloading the application always restores the banner.
+  useEffect(() => {
+    if (!isWebMode() || bannerDismissedAt === null) return;
+    let cancelled = false;
+    let instance: string | null = null;
+    const check = async () => {
+      if (Date.now() - bannerDismissedAt >= 24 * 60 * 60 * 1000) {
+        setBannerDismissedAt(null);
+        return;
+      }
+      try {
+        const current = await getServerInstance();
+        if (cancelled) return;
+        if (instance !== null && current !== instance) setBannerDismissedAt(null);
+        instance = current;
+      } catch {
+        // An unavailable server must not interrupt the app or extend the timeout.
+      }
+    };
+    void check();
+    const interval = window.setInterval(() => void check(), 60_000);
+    const timeout = window.setTimeout(() => setBannerDismissedAt(null), Math.max(0, bannerDismissedAt + 24 * 60 * 60 * 1000 - Date.now()));
+    window.addEventListener('focus', check);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.clearTimeout(timeout);
+      window.removeEventListener('focus', check);
+    };
+  }, [bannerDismissedAt]);
 
   // Load flights on mount
   useEffect(() => {
@@ -409,7 +442,7 @@ function App() {
     };
   }, []);
 
-  const showDonationBanner = !supporterBadgeActive;
+  const showDonationBanner = !supporterBadgeActive && bannerDismissedAt === null;
 
   useEffect(() => {
     const onResize = () => {
@@ -488,11 +521,28 @@ function App() {
               {t('app.bannerSupport')}{' '}<a className="support-banner-action" href="https://ko-fi.com/arpandesign" target="_blank" rel="noopener noreferrer">Ko-fi</a>
             </p>}
           </div>
-          <a className="support-banner-remove" href="https://opendronelog.com/supporter-badge" target="_blank" rel="noopener noreferrer">
+          <button type="button" className="support-banner-remove" onClick={() => bannerDialog.current?.showModal()}>
             {t(useCompactBanner ? 'app.bannerRemoveCompact' : 'app.bannerRemove')}
-          </a>
+          </button>
         </aside>
       )}
+      <dialog ref={bannerDialog} className="support-dialog" aria-labelledby="support-dialog-title" aria-describedby="support-dialog-description">
+        <div className="support-dialog-header">
+          <h2 id="support-dialog-title">{t('app.bannerRemove')}</h2>
+          <form method="dialog"><button type="submit" className="support-dialog-close" aria-label={t('app.dismiss')}><FiX aria-hidden="true" size={20} /></button></form>
+        </div>
+        <div id="support-dialog-description">
+          <p>{t('app.bannerRemoveDescription')}</p>
+          <p>{t('app.bannerExistingCode')}</p>
+        </div>
+        <div className="support-dialog-actions">
+          <button type="button" className="btn-secondary" onClick={() => {
+            bannerDialog.current?.close();
+            setBannerDismissedAt(Date.now());
+          }}>{t('app.bannerRemoveTemporarily')}</button>
+          <a className="btn-primary" href="https://opendronelog.com/supporter-badge" target="_blank" rel="noopener noreferrer">{t('settings.getSupporterBadge')}</a>
+        </div>
+      </dialog>
       {/* Error Toast */}
       {error && (
         <div className="fixed top-4 right-4 z-50 bg-red-500/90 text-white px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 max-w-md">
