@@ -70,6 +70,18 @@ export function summarizeBatteryFlight(data: FlightDataResponse): BatteryFlightS
   };
 }
 
+/** Summarize actual participating packs without assigning aggregate values to either pack. */
+export function summarizeBatteryFlights(data: FlightDataResponse): BatteryFlightSummary[] {
+  const packs = data.details?.batteries ?? [];
+  if (!packs.length) { const legacy = summarizeBatteryFlight(data); return legacy ? [legacy] : []; }
+  return packs.flatMap(pack => {
+    const serial = normalizeSerial(pack.serial);
+    if (!serial) return [];
+    const samples = data.details?.samples.filter(s => s.kind === 'battery' && s.slot === pack.slot) ?? [];
+    return [{flightId:data.flight.id,batterySerial:serial,cycleCount:pack.cycleCount,durationSecs:data.flight.durationSecs??0,startTime:data.flight.startTime,maxTemperatureC:maxFinite(samples.map(s=>s.value.temperature)),maxFullCapacityMah:maxFinite(samples.map(s=>s.value.fullCapacity),true)}];
+  });
+}
+
 function localDateParts(date: Date): { key: string; dayNumber: number } {
   const year = date.getFullYear();
   const month = date.getMonth() + 1;
@@ -276,6 +288,8 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
   const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'unknown';
   const metadata: Record<string, string | number | null | Array<{ tag: string; tag_type: string }> | object> = {
     format: 'Open DroneLog CSV Export',
+    flight_details: data.details ?? null,
+    flight_details_units: 'SI; temperatures Celsius; time milliseconds from flight start',
     app_version: appVersion,
     exported_at: new Date().toISOString(),
     display_name: flight.displayName,
@@ -315,6 +329,8 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
             timestamp_ms: m.timestampMs,
             type: m.messageType,
             message: m.message,
+            source: m.source ?? null,
+            code: m.code ?? null,
           }))
         )
       : '';
@@ -564,6 +580,8 @@ export function buildJson(data: FlightDataResponse, unitPrefs?: UnitPreferences)
     telemetry,
     track,
     messages: data.messages,
+    flightDetails: data.details,
+    flightDetailsUnits: 'SI; temperatures Celsius; time milliseconds from flight start',
     derived: {
       distanceToHome,
     },
@@ -590,6 +608,7 @@ export function buildGpx(data: FlightDataResponse): string {
     ${eleStr}
     ${timeStr}
   </wpt>
+${data.details ? `<extensions><flightDetails xmlns="urn:open-dronelog:flight-details:1">${escapeXml(JSON.stringify({details:data.details,messages:data.messages}))}</flightDetails></extensions>` : ''}
 </gpx>`;
     }
     // No location data at all
@@ -598,6 +617,7 @@ export function buildGpx(data: FlightDataResponse): string {
   <metadata>
     <name>${flightName}</name>
   </metadata>
+${data.details ? `<extensions><flightDetails xmlns="urn:open-dronelog:flight-details:1">${escapeXml(JSON.stringify({details:data.details,messages:data.messages}))}</flightDetails></extensions>` : ''}
 </gpx>`;
   }
 
@@ -630,6 +650,7 @@ export function buildGpx(data: FlightDataResponse): string {
 ${trackpoints}
     </trkseg>
   </trk>
+${data.details ? `<extensions><flightDetails xmlns="urn:open-dronelog:flight-details:1">${escapeXml(JSON.stringify({details:data.details,messages:data.messages}))}</flightDetails></extensions>` : ''}
 </gpx>`;
 }
 
@@ -653,7 +674,8 @@ export function buildKml(data: FlightDataResponse): string {
         <coordinates>${flight.homeLon},${flight.homeLat},${flight.maxAltitude ?? 0}</coordinates>
       </Point>
     </Placemark>
-  </Document>
+  ${data.details ? `<ExtendedData><Data name="openDroneLogFlightDetails"><value>${escapeXml(JSON.stringify({details:data.details,messages:data.messages}))}</value></Data></ExtendedData>` : ''}
+</Document>
 </kml>`;
     }
     // No location data at all
@@ -661,7 +683,8 @@ export function buildKml(data: FlightDataResponse): string {
 <kml xmlns="http://www.opengis.net/kml/2.2">
   <Document>
     <name>${flightName}</name>
-  </Document>
+  ${data.details ? `<ExtendedData><Data name="openDroneLogFlightDetails"><value>${escapeXml(JSON.stringify({details:data.details,messages:data.messages}))}</value></Data></ExtendedData>` : ''}
+</Document>
 </kml>`;
   }
 
@@ -704,7 +727,8 @@ export function buildKml(data: FlightDataResponse): string {
         <coordinates>${coordinates}</coordinates>
       </LineString>
     </Placemark>
-  </Document>
+  ${data.details ? `<ExtendedData><Data name="openDroneLogFlightDetails"><value>${escapeXml(JSON.stringify({details:data.details,messages:data.messages}))}</value></Data></ExtendedData>` : ''}
+</Document>
 </kml>`;
 }
 
@@ -728,7 +752,8 @@ export function buildKmlRelative(data: FlightDataResponse): string {
         <coordinates>${flight.homeLon},${flight.homeLat},${flight.maxAltitude ?? 0}</coordinates>
       </Point>
     </Placemark>
-  </Document>
+  ${data.details ? `<ExtendedData><Data name="openDroneLogFlightDetails"><value>${escapeXml(JSON.stringify({details:data.details,messages:data.messages}))}</value></Data></ExtendedData>` : ''}
+</Document>
 </kml>`;
     }
     // No location data at all
@@ -736,7 +761,8 @@ export function buildKmlRelative(data: FlightDataResponse): string {
 <kml xmlns="http://www.opengis.net/kml/2.2">
   <Document>
     <name>${flightName}</name>
-  </Document>
+  ${data.details ? `<ExtendedData><Data name="openDroneLogFlightDetails"><value>${escapeXml(JSON.stringify({details:data.details,messages:data.messages}))}</value></Data></ExtendedData>` : ''}
+</Document>
 </kml>`;
   }
 
@@ -776,6 +802,7 @@ export function buildKmlRelative(data: FlightDataResponse): string {
         <coordinates>${coordinates}</coordinates>
       </LineString>
     </Placemark>
-  </Document>
+  ${data.details ? `<ExtendedData><Data name="openDroneLogFlightDetails"><value>${escapeXml(JSON.stringify({details:data.details,messages:data.messages}))}</value></Data></ExtendedData>` : ''}
+</Document>
 </kml>`;
 }

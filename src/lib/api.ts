@@ -170,6 +170,18 @@ export async function getFlightData(
   }) as Promise<FlightDataResponse>;
 }
 
+export async function getFlightDetailPage(flightId: number, kind: string, options: { slot?: number; offset?: number; limit?: number; startMs?: number; endMs?: number; aircraft?: string; sort?: string } = {}): Promise<import('@/types').DetailPage> {
+  if (isWeb) {
+    const params = new URLSearchParams({ flight_id: String(flightId), kind });
+    for (const [key, value] of Object.entries({slot: options.slot, offset: options.offset, limit: options.limit, start_ms: options.startMs, end_ms: options.endMs, aircraft: options.aircraft, sort: options.sort})) {
+      if (value !== undefined && value !== '') params.set(key, String(value));
+    }
+    return fetchJson(`/flight_detail_page?${params}`);
+  }
+  const invoke = await getTauriInvoke();
+  return invoke('get_flight_detail_page', { flightId, kind, slot: options.slot ?? null, offset: options.offset ?? 0, limit: options.limit ?? 500, startMs: options.startMs ?? null, endMs: options.endMs ?? null, aircraft: options.aircraft || null, sort: options.sort ?? null }) as Promise<import('@/types').DetailPage>;
+}
+
 /**
  * Import a flight log.
  * - Tauri: passes a file path string
@@ -486,7 +498,7 @@ export async function getEquipmentNames(): Promise<EquipmentNamesResponse> {
   return { battery_names, aircraft_names };
 }
 
-export async function setEquipmentName(serial: string, equipmentType: 'battery' | 'aircraft', displayName: string): Promise<boolean> {
+export async function setEquipmentName(serial: string, equipmentType: 'battery' | 'aircraft' | 'payload', displayName: string): Promise<boolean> {
   if (isWeb) {
     return fetchJson<boolean>('/equipment_names', {
       method: 'POST',
@@ -1428,4 +1440,10 @@ export function absoluteMcpEndpoint(endpoint: string | null): string {
 /** Process identity for resetting temporary banner dismissal after a server restart. */
 export async function getServerInstance(): Promise<string> {
   return fetchJson<string>('/server-instance', { cache: 'no-store' });
+}
+
+export interface EquipmentUsage {total:number;durationSecs:number;rows:{id:number;name:string;startTime:string|null;durationSecs:number|null}[]}
+export async function getEquipmentUsage(serial:string,offset=0):Promise<EquipmentUsage>{
+  if(isWeb) return fetchJson<EquipmentUsage>(`/equipment_usage?${new URLSearchParams({serial,offset:String(offset),limit:'50'})}`);
+  return (await getTauriInvoke())('get_equipment_usage',{serial,offset,limit:50}) as Promise<EquipmentUsage>;
 }

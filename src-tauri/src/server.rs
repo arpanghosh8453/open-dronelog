@@ -692,6 +692,62 @@ struct FlightDataQuery {
     max_points: Option<usize>,
 }
 
+#[derive(Deserialize)]
+struct DetailQuery {
+    sort: Option<String>,
+    flight_id: i64,
+    kind: String,
+    slot: Option<i32>,
+    offset: Option<usize>,
+    limit: Option<usize>,
+    start_ms: Option<i64>,
+    end_ms: Option<i64>,
+    aircraft: Option<String>,
+}
+async fn get_flight_detail_page(
+    pdb: ProfileDb,
+    Query(q): Query<DetailQuery>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<ErrorResponse>)> {
+    let rows = pdb
+        .db
+        .run_blocking(move |db| {
+            db.get_detail_page(
+                q.flight_id,
+                &q.kind,
+                q.slot,
+                q.offset.unwrap_or(0),
+                q.limit.unwrap_or(500),
+                q.start_ms,
+                q.end_ms,
+                q.aircraft.as_deref(),
+                q.sort.as_deref(),
+            )
+        })
+        .await
+        .map_err(|e| err_response(StatusCode::BAD_REQUEST, e.to_string()))?;
+    Ok(Json(rows))
+}
+
+#[derive(Deserialize)]
+struct EquipmentUsageQuery {
+    serial: String,
+    offset: Option<usize>,
+    limit: Option<usize>,
+}
+async fn get_equipment_usage(
+    pdb: ProfileDb,
+    Query(q): Query<EquipmentUsageQuery>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<ErrorResponse>)> {
+    let rows = pdb
+        .db
+        .run_blocking(move |db| {
+            db.get_equipment_usage(&q.serial, q.offset.unwrap_or(0), q.limit.unwrap_or(50))
+        })
+        .await
+        .map_err(|e| err_response(StatusCode::BAD_REQUEST, e.to_string()))?;
+    Ok(Json(rows))
+}
+
 async fn get_flight_data(
     pdb: ProfileDb,
     Query(params): Query<FlightDataQuery>,
@@ -729,7 +785,18 @@ async fn get_flight_data(
             Vec::new()
         });
 
+    let details = pdb
+        .db
+        .run_blocking(move |db| {
+            db.get_flight_details(
+                params.flight_id,
+                params.max_points.is_none_or(|n| n >= 999999999),
+            )
+        })
+        .await
+        .map_err(|e| err_response(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     Ok(Json(FlightDataResponse {
+        details: Some(details),
         flight,
         telemetry,
         track,
@@ -3072,6 +3139,8 @@ pub(crate) fn build_router_with_mcp(
         .route("/api/manual_flight", post(create_manual_flight))
         .route("/api/flights", get(get_flights))
         .route("/api/flight_data", get(get_flight_data))
+        .route("/api/flight_detail_page", get(get_flight_detail_page))
+        .route("/api/equipment_usage", get(get_equipment_usage))
         .route("/api/overview", get(get_overview_stats))
         .route(
             "/api/battery_capacity_history",

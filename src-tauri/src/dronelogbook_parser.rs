@@ -305,6 +305,7 @@ impl<'a> DroneLogbookParser<'a> {
         let mut is_temp_imp = headers.iter().any(|h| h.to_lowercase() == "battery_temp_f");
 
         // Parse first data row to extract metadata JSON and messages from their columns
+        let mut imported_details = crate::flight_details::FlightDetails::default();
         let mut metadata_map: HashMap<String, String> = HashMap::new();
         let mut first_row_line: Option<String> = None;
         let mut imported_auto_tags: Vec<String> = Vec::new();
@@ -345,6 +346,23 @@ impl<'a> DroneLogbookParser<'a> {
                             Ok(json_val) => {
                                 if let Some(obj) = json_val.as_object() {
                                     for (key, val) in obj {
+                                        if key == "flight_details" {
+                                            if val.is_null() {
+                                                continue;
+                                            }
+                                            imported_details = serde_json::from_value(val.clone())
+                                                .map_err(|e| {
+                                                    ParserError::Parse(format!(
+                                                        "Invalid flight detail metadata: {}",
+                                                        e
+                                                    ))
+                                                })?;
+                                            imported_details
+                                                .validate()
+                                                .map_err(ParserError::Parse)?;
+                                            continue;
+                                        }
+
                                         // Handle tags array separately
                                         if key == "tags" {
                                             if let Some(tags_arr) = val.as_array() {
@@ -450,7 +468,10 @@ impl<'a> DroneLogbookParser<'a> {
                                 }
                             }
                             Err(e) => {
-                                log::warn!("Failed to parse metadata JSON: {}", e);
+                                return Err(ParserError::Parse(format!(
+                                    "Invalid CSV metadata JSON: {}",
+                                    e
+                                )));
                             }
                         }
                     } else {
@@ -490,6 +511,14 @@ impl<'a> DroneLogbookParser<'a> {
                                                     .to_string();
                                                 if !message.is_empty() {
                                                     imported_messages.push(FlightMessage {
+                                                        source: obj
+                                                            .get("source")
+                                                            .and_then(|v| v.as_str())
+                                                            .map(str::to_owned),
+                                                        code: obj
+                                                            .get("code")
+                                                            .and_then(|v| v.as_str())
+                                                            .map(str::to_owned),
                                                         timestamp_ms,
                                                         message_type,
                                                         message,
@@ -504,7 +533,10 @@ impl<'a> DroneLogbookParser<'a> {
                                     }
                                 }
                                 Err(e) => {
-                                    log::warn!("Failed to parse messages JSON: {}", e);
+                                    return Err(ParserError::Parse(format!(
+                                        "Invalid CSV message JSON: {}",
+                                        e
+                                    )));
                                 }
                             }
                         }
@@ -951,7 +983,12 @@ impl<'a> DroneLogbookParser<'a> {
             imported_messages.len()
         );
 
+        if imported_messages.is_empty() {
+            imported_messages = imported_details.messages.clone();
+        }
+
         Ok(ParseResult {
+            details: imported_details,
             metadata,
             points,
             tags,

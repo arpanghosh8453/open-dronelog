@@ -1130,7 +1130,7 @@ mod tests {
                 c.execute("INSERT INTO telemetry(flight_id,timestamp_ms,battery_percent,battery_voltage,battery_temp,cell_voltages,speed,latitude,longitude) VALUES (?,?,?,?,?,'[4.1,4.0,4.05]',?,47.5,19.1)",duckdb::params![id,point*10_000,battery,12.6-point as f64*0.1,30.0+point as f64,point as f64]).unwrap();
             }
         }
-        c.execute_batch("INSERT INTO flights(id,file_name,display_name) VALUES(7,'manual','Manual'); INSERT INTO flight_messages VALUES(6,50000,'warning','Synthetic low battery'); INSERT INTO telemetry(flight_id,timestamp_ms,cell_voltages) VALUES(6,50000,'malformed')").unwrap();
+        c.execute_batch("INSERT INTO flights(id,file_name,display_name) VALUES(7,'manual','Manual'); INSERT INTO flight_messages (flight_id, timestamp_ms, message_type, message) VALUES(6,50000,'warning','Synthetic low battery'); INSERT INTO telemetry(flight_id,timestamp_ms,cell_voltages) VALUES(6,50000,'malformed')").unwrap();
         (dir, db)
     }
     #[tokio::test]

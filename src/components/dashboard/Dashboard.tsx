@@ -13,6 +13,7 @@ import {
   normalizeSyncFolderPath,
   setSyncFolderPath,
 } from './FlightImporter';
+import { FlightDetailsPanel } from './FlightDetailsPanel';
 import { FlightStats } from './FlightStats';
 import { SettingsModal } from './SettingsModal';
 import { TelemetryCharts } from '@/components/charts/TelemetryCharts';
@@ -707,6 +708,7 @@ export function Dashboard() {
                 <div className="w-full min-h-full md:min-h-[780px] flex flex-col">
                 {/* Stats Bar */}
                 <FlightStats data={currentFlightData} />
+                <FlightDetailsPanel key={currentFlightData.flight.id} data={currentFlightData} />
 
                 {/* Charts and Map Grid */}
                 <div id="main-panels" className={`${shouldStackPanels ? 'flex-none' : 'flex-1'} md:min-h-[620px] flex flex-col ${shouldStackPanels ? '' : 'md:flex-row'} gap-4 p-4 overflow-visible ${shouldStackPanels ? '' : 'md:overflow-hidden'}`}>

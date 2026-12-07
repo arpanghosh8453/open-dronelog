@@ -240,7 +240,7 @@ export function FlightMessagesModal({
                       className={`text-sm leading-snug break-words min-w-0 msg-text ${isCaution ? 'text-red-200 msg-text-caution' : isWarn ? 'text-amber-200 msg-text-warn' : 'text-blue-200 msg-text-tip'
                         }`}
                     >
-                      {msg.message}
+                      {msg.message}{msg.source && <span className="block text-xs text-gray-400 mt-1">{msg.source}{msg.code ? ` · ${msg.code}` : ''}</span>}
                     </span>
                   </div>
                 </div>

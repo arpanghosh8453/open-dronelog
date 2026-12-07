@@ -1,3 +1,4 @@
+import { getFlightBatterySerials } from '@/lib/batteryPairs';
 /**
  * Flight list component for the sidebar
  * Displays all imported flights with selection
@@ -856,10 +857,7 @@ export function FlightList({
         }
         // Battery filter
         if (exclude !== 'battery' && selectedBatteries.length > 0) {
-          if (!flight.batterySerial) return false;
-          const serial = normalizeSerial(flight.batterySerial);
-          const groupKey = getBatteryGroupKey(serial, batteryPairIndex);
-          if (!selectedBatteries.includes(groupKey)) return false;
+          if (!getFlightBatterySerials(flight).some(serial => selectedBatteries.includes(getBatteryGroupKey(serial, batteryPairIndex)))) return false;
         }
         // Controller filter
         if (exclude !== 'controller' && selectedControllers.length > 0) {
@@ -975,8 +973,7 @@ export function FlightList({
 
   const batteryOptions = useMemo(() => {
     const grouped = new Map<string, { value: string; label: string; members: string[] }>();
-    flights.forEach((flight) => {
-      const serial = normalizeSerial(flight.batterySerial);
+    flights.forEach((flight) => getFlightBatterySerials(flight).forEach(serial => {
       if (!serial) return;
       const groupKey = getBatteryGroupKey(serial, batteryPairIndex);
       if (grouped.has(groupKey)) return;
@@ -986,7 +983,7 @@ export function FlightList({
         label: getPairedBatteryDisplayName(serial, batteryPairIndex, getBatteryDisplayName),
         members: getBatteryGroupMembers(serial, batteryPairIndex),
       });
-    });
+    }));
     return Array.from(grouped.values()).sort((a, b) => a.label.localeCompare(b.label));
   }, [flights, batteryPairIndex, getBatteryDisplayName]);
 
@@ -1013,9 +1010,7 @@ export function FlightList({
   const availableBatteryGroups = useMemo(() => {
     const groups = new Set<string>();
     crossFiltered.forBattery.forEach((f) => {
-      const serial = normalizeSerial(f.batterySerial);
-      if (!serial) return;
-      groups.add(getBatteryGroupKey(serial, batteryPairIndex));
+      for (const serial of getFlightBatterySerials(f)) groups.add(getBatteryGroupKey(serial, batteryPairIndex));
     });
     return groups;
   }, [crossFiltered.forBattery, batteryPairIndex]);
@@ -1301,10 +1296,7 @@ export function FlightList({
 
       if (selectedBatteries.length > 0) {
         const matchesBattery = (() => {
-          const serial = normalizeSerial(flight.batterySerial);
-          if (!serial) return false;
-          const groupKey = getBatteryGroupKey(serial, batteryPairIndex);
-          return selectedBatteries.includes(groupKey);
+          return getFlightBatterySerials(flight).some(serial => selectedBatteries.includes(getBatteryGroupKey(serial, batteryPairIndex)));
         })();
         if (isFilterInverted ? matchesBattery : !matchesBattery) return false;
       }
@@ -1632,6 +1624,7 @@ export function FlightList({
       t('flightList.csvHeaderVideoCount', 'video_count'),
       t('flightList.csvHeaderTags'),
       t('flightList.csvHeaderNotes'),
+      'flight_details_metadata',
     ];
 
   const summaryEscapeCsv = (value: string) => {
@@ -1797,6 +1790,7 @@ export function FlightList({
       summaryEscapeCsv(flight.videoCount != null ? String(flight.videoCount) : ''),
       summaryEscapeCsv(tagsStr),
       summaryEscapeCsv(flight.notes || ''),
+      summaryEscapeCsv(JSON.stringify({ schemaVersion: 1, units: 'SI; temperatures Celsius; time milliseconds from flight start', details: data.details ?? null, messages: data.messages ?? [] })),
     ].join(',');
   };
 

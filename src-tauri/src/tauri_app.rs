@@ -797,7 +797,14 @@ pub async fn get_flight_data(
             messages.len()
         );
 
+    let details = db
+        .run_blocking(move |db| {
+            db.get_flight_details(flight_id, max_points.is_none_or(|n| n >= 999999999))
+        })
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(FlightDataResponse {
+        details: Some(details),
         flight,
         telemetry,
         track,
@@ -832,6 +839,54 @@ pub async fn get_overview_stats(state: State<'_, AppState>) -> Result<OverviewSt
         stats.total_distance_m
     );
     Ok(stats)
+}
+
+#[tauri::command]
+pub async fn get_equipment_usage(
+    serial: String,
+    offset: Option<usize>,
+    limit: Option<usize>,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    state
+        .db_authenticated()?
+        .run_blocking(move |db| {
+            db.get_equipment_usage(&serial, offset.unwrap_or(0), limit.unwrap_or(50))
+        })
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_flight_detail_page(
+    flight_id: i64,
+    kind: String,
+    slot: Option<i32>,
+    offset: Option<usize>,
+    limit: Option<usize>,
+    start_ms: Option<i64>,
+    end_ms: Option<i64>,
+    aircraft: Option<String>,
+    sort: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    state
+        .db_authenticated()?
+        .run_blocking(move |db| {
+            db.get_detail_page(
+                flight_id,
+                &kind,
+                slot,
+                offset.unwrap_or(0),
+                limit.unwrap_or(500),
+                start_ms,
+                end_ms,
+                aircraft.as_deref(),
+                sort.as_deref(),
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1741,7 +1796,8 @@ pub async fn remove_profile_password(
     state: State<'_, AppState>,
 ) -> Result<bool, String> {
     let profile = profile.trim();
-    let remove_password = || profile_auth::remove_password(&state.data_dir, profile, &current_password);
+    let remove_password =
+        || profile_auth::remove_password(&state.data_dir, profile, &current_password);
     if profile_auth::has_password(&state.data_dir, profile) {
         state.password_lockout.attempt(profile, remove_password)?;
     } else {
@@ -1988,6 +2044,8 @@ pub fn run() {
             clear_sync_blacklist,
             get_flights,
             get_flight_data,
+            get_flight_detail_page,
+            get_equipment_usage,
             get_overview_stats,
             get_battery_full_capacity_history,
             delete_flight,

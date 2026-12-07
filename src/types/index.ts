@@ -11,6 +11,7 @@ export interface FlightTag {
 
 /** Flight metadata for list display */
 export interface Flight {
+  batteries?: BatteryInfo[];
   id: number;
   fileName: string;
   displayName: string;
@@ -85,6 +86,8 @@ export interface TelemetryData {
 
 /** App tip/warning/caution message from DJI flight log */
 export interface FlightMessage {
+  source?: string | null;
+  code?: string | null;
   timestampMs: number;
   messageType: 'tip' | 'warn' | 'caution';
   message: string;
@@ -92,6 +95,7 @@ export interface FlightMessage {
 
 /** Complete flight data response from backend */
 export interface FlightDataResponse {
+  details?: FlightDetails;
   flight: Flight;
   telemetry: TelemetryData;
   /** GPS track: [lng, lat, height][] */
@@ -99,6 +103,32 @@ export interface FlightDataResponse {
   /** App tip/warning messages */
   messages?: FlightMessage[];
 }
+
+export interface BatteryInfo {
+  slot: number;
+  serial: string | null;
+  cycleCount: number | null;
+  batteryLife: number | null;
+  metadata: Record<string, unknown>;
+}
+export interface DetailSample {
+  kind: string;
+  slot: number;
+  timestampMs: number;
+  value: Record<string, any>;
+}
+export interface FlightDetails {
+  equipmentNames?: Record<string, string>;
+  schemaVersion: number;
+  parserVersion: string | null;
+  serials: Record<string, string | null>;
+  firmware: Record<string, string | null>;
+  capabilities: string[];
+  batteries: BatteryInfo[];
+  samples: DetailSample[];
+  messages: FlightMessage[];
+}
+export interface DetailPage { total: number; rows: DetailSample[]; distinctAircraft?: number }
 
 export interface BatteryUsage {
   batterySerial: string;

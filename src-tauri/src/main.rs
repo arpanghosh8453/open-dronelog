@@ -19,6 +19,7 @@ mod chat;
 mod database;
 mod dronedeploy_parser;
 mod dronelogbook_parser;
+mod flight_details;
 mod litchi_parser;
 mod mcp;
 mod models;

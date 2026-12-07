@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Open DroneLog — A high-performance drone flight log analyzer"
 authors = ["Open DroneLog Contributors"]
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.89"
 license = "AGPL-3.0-only"
 
 [lib]
@@ -38,13 +38,13 @@ cron = { version = "0.15", optional = true }
 
 # Serialization
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 
 # DuckDB - Embedded analytical database (bundled = no system install required)
 duckdb = { version = "1.1.1", features = ["bundled", "json", "parquet"] }
 
 # DJI Log Parser
-dji-log-parser = "0.5.7"
+dji-log-parser = "=0.7.0"
 
 # Async Runtime
 tokio = { version = "1", features = ["full"] }

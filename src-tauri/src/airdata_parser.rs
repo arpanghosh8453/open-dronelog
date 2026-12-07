@@ -316,6 +316,8 @@ impl<'a> AirdataParser<'a> {
                         .map(|v| v as i64)
                         .unwrap_or(0);
                     messages.push(FlightMessage {
+                        source: None,
+                        code: None,
                         timestamp_ms: ts,
                         message_type: "tip".to_string(),
                         message: msg,
@@ -384,6 +386,7 @@ impl<'a> AirdataParser<'a> {
         log::info!("Generated smart tags: {:?}", tags);
 
         Ok(ParseResult {
+            details: crate::flight_details::FlightDetails::default(),
             metadata,
             points,
             tags,

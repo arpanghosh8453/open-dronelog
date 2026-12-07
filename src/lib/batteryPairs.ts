@@ -133,3 +133,12 @@ export function getPairedBatteryDisplayName(
   }
   return members.map((member) => getBatteryDisplayName(member)).join(' + ');
 }
+
+/** Physical batteries recorded on a flight, with a legacy single-battery fallback. */
+export function getFlightBatteries(flight: import('@/types').Flight) {
+  const known = (flight.batteries ?? []).filter(b => normalizeSerial(b.serial));
+  return known.length ? known : flight.batterySerial ? [{ slot: 1, serial: flight.batterySerial, cycleCount: flight.cycleCount, batteryLife: flight.batteryLife ?? null, metadata: {} }] : [];
+}
+export function getFlightBatterySerials(flight: import('@/types').Flight): string[] {
+  return [...new Set(getFlightBatteries(flight).map(b => normalizeSerial(b.serial)).filter(Boolean))];
+}

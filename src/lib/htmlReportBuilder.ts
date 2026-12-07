@@ -1025,6 +1025,7 @@ export function buildHtmlReport(
   </div>
 
 </div>
+<script type="application/json" id="open-dronelog-flight-details">${JSON.stringify(flightsData.map(fd => ({ flightId: fd.flight.id, details: fd.data.details ? { ...fd.data.details, equipmentNames: Object.fromEntries(Object.entries(fd.data.details?.equipmentNames ?? {}).map(([serial, name]) => [fd.getDisplaySerial ? fd.getDisplaySerial(serial) : serial, name])), serials: Object.fromEntries(Object.entries(fd.data.details.serials).map(([key,serial]) => [key, serial && fd.getDisplaySerial ? fd.getDisplaySerial(serial) : serial])), batteries: fd.data.details.batteries.map(b => ({ ...b, serial: b.serial && fd.getDisplaySerial ? fd.getDisplaySerial(b.serial) : b.serial })) } : null, messages: fd.data.messages, units: 'SI; temperatures Celsius; time milliseconds from flight start' }))).replace(/</g, '\\u003c')}</script>
 </body>
 </html>`;
 

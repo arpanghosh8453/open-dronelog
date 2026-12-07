@@ -26,7 +26,7 @@ impl Fixture {
         ] {
             let db = Arc::new(Database::new(root.path().into(), profile).unwrap());
             db.analytics_connection().unwrap().execute("INSERT INTO flights(id,file_name,display_name,start_time,duration_secs,total_distance,drone_model,drone_serial,battery_serial,max_speed,max_altitude) VALUES (1,'synthetic',?,TIMESTAMPTZ '2026-01-01 23:30:00+00',60,1000,'Mini','AIRCRAFT','BATTERY',10,30)",duckdb::params![name]).unwrap();
-            db.analytics_connection().unwrap().execute_batch("INSERT INTO telemetry(flight_id,timestamp_ms,battery_percent,battery_temp,battery_voltage,altitude) VALUES(1,0,90,30,12,0),(1,30000,85,31,11.5,20),(1,60000,80,32,11,0); INSERT INTO flight_messages VALUES(1,30000,'warning','Low battery warning'); INSERT INTO settings(key,value) VALUES('private_marker','synthetic-private-setting')").unwrap();
+            db.analytics_connection().unwrap().execute_batch("INSERT INTO telemetry(flight_id,timestamp_ms,battery_percent,battery_temp,battery_voltage,altitude) VALUES(1,0,90,30,12,0),(1,30000,85,31,11.5,20),(1,60000,80,32,11,0); INSERT INTO flight_messages (flight_id, timestamp_ms, message_type, message) VALUES(1,30000,'warning','Low battery warning'); INSERT INTO settings(key,value) VALUES('private_marker','synthetic-private-setting')").unwrap();
             databases.insert(profile.into(), db);
         }
         let databases = Arc::new(databases);

@@ -1527,7 +1527,7 @@ mod tests {
     async fn message_search_preserves_dates_and_deduplicates_flights() {
         let dir = tempfile::tempdir().unwrap();
         let db = Arc::new(Database::new(dir.path().into(), "default").unwrap());
-        db.analytics_connection().unwrap().execute_batch("INSERT INTO flights(id,file_name,display_name,start_time) VALUES(1,'a','Recent','2026-01-01'),(2,'b','Old','2024-01-01'); INSERT INTO flight_messages VALUES(1,0,'warn','LOW BATTERY'),(1,1000,'tip','low battery return'),(2,0,'caution','Low battery');").unwrap();
+        db.analytics_connection().unwrap().execute_batch("INSERT INTO flights(id,file_name,display_name,start_time) VALUES(1,'a','Recent','2026-01-01'),(2,'b','Old','2024-01-01'); INSERT INTO flight_messages (flight_id, timestamp_ms, message_type, message) VALUES(1,0,'warn','LOW BATTERY'),(1,1000,'tip','low battery return'),(2,0,'caution','Low battery');").unwrap();
         let (_, result) = execute(
             db,
             "search_flight_messages",
@@ -1544,7 +1544,7 @@ mod tests {
     async fn warning_category_excludes_recovery_and_preserves_constraints() {
         let dir = tempfile::tempdir().unwrap();
         let db = Arc::new(Database::new(dir.path().into(), "default").unwrap());
-        db.analytics_connection().unwrap().execute_batch("INSERT INTO flights(id,file_name,display_name,start_time,max_altitude,duration_secs) VALUES(1,'a','A','2026-01-01',130,700),(2,'b','B','2026-01-02',50,700),(3,'c','C','2026-01-03',130,700); INSERT INTO flight_messages VALUES(1,0,'warn','Voltage Warning changed from Normal to Low'),(1,1,'warn','Voltage Warning changed from Low to Severe Low'),(2,0,'caution','Low aircraft battery'),(3,0,'tip','Voltage Warning changed from Low to Normal');").unwrap();
+        db.analytics_connection().unwrap().execute_batch("INSERT INTO flights(id,file_name,display_name,start_time,max_altitude,duration_secs) VALUES(1,'a','A','2026-01-01',130,700),(2,'b','B','2026-01-02',50,700),(3,'c','C','2026-01-03',130,700); INSERT INTO flight_messages (flight_id, timestamp_ms, message_type, message) VALUES(1,0,'warn','Voltage Warning changed from Normal to Low'),(1,1,'warn','Voltage Warning changed from Low to Severe Low'),(2,0,'caution','Low aircraft battery'),(3,0,'tip','Voltage Warning changed from Low to Normal');").unwrap();
         let (data,result)=execute(db.clone(),"search_flight_messages",json!({"category":"low_battery","start_date":"2026-01-01","end_date":"2027-01-01","min_altitude_m":100,"min_duration_minutes":10}),"UTC").await.unwrap();
         assert_eq!(data["matching_flights"], 1);
         let result = result.unwrap();

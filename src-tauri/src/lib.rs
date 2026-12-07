@@ -5,6 +5,7 @@ pub mod chat;
 pub mod database;
 pub mod dronedeploy_parser;
 pub mod dronelogbook_parser;
+pub mod flight_details;
 pub mod litchi_parser;
 pub mod mcp;
 pub mod models;

@@ -1,5 +1,5 @@
 {
-  "sourceFingerprint": "a0368c05eb12e3de5614093329be4f424a6c79bca045d81faaa8b722aeea0c15",
+  "sourceFingerprint": "eec5de3e770a6a5ae8763eaced475167ddde0c2c73dd2c477851f0e9d90901de",
   "sourceFile": "src-tauri/src/database.rs",
   "tables": [
     {
@@ -376,6 +376,33 @@
         {
           "name": "created_at",
           "type": "TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP"
+        }
+      ]
+    },
+    {
+      "name": "flight_details",
+      "columns": [
+        {
+          "name": "flight_id",
+          "type": "BIGINT PRIMARY KEY, metadata VARCHAR NOT NULL"
+        }
+      ]
+    },
+    {
+      "name": "flight_batteries",
+      "columns": [
+        {
+          "name": "flight_id",
+          "type": "BIGINT, slot INTEGER, serial VARCHAR, cycle_count INTEGER, battery_life INTEGER, metadata VARCHAR, PRIMARY KEY(flight_id, slot)"
+        }
+      ]
+    },
+    {
+      "name": "flight_detail_samples",
+      "columns": [
+        {
+          "name": "flight_id",
+          "type": "BIGINT, ordinal BIGINT, kind VARCHAR, slot INTEGER, timestamp_ms BIGINT, payload VARCHAR"
         }
       ]
     }

@@ -1,3 +1,4 @@
+import { getFlightBatteries, getFlightBatterySerials } from '@/lib/batteryPairs';
 /**
  * Overview panel with comprehensive flight statistics
  * Features: activity heatmap, donut charts, battery health, top flights
@@ -21,7 +22,7 @@ import {
 import {
   buildBatterySummaryCsv,
   getBatterySummaryFilename,
-  summarizeBatteryFlight,
+  summarizeBatteryFlights,
 } from '@/lib/exportUtils';
 import type { BatteryFlightSummary } from '@/lib/exportUtils';
 import {
@@ -115,41 +116,23 @@ export function Overview({ stats, flights, unitPrefs, onSelectFlight }: Overview
       if ((f.maxSpeed ?? 0) > maxSpeedMs) maxSpeedMs = f.maxSpeed!;
     }
 
-    // Battery usage (normalize serials for consistent aggregation)
+    // Physical participation is authoritative; pair views count each flight only once.
     const batteryMap = new Map<string, { count: number; duration: number; maxCycleCount: number | null }>();
-    filteredFlights.forEach((f) => {
-      const serial = normalizeSerial(f.batterySerial);
-      if (serial) {
-        const existing = batteryMap.get(serial) || { count: 0, duration: 0, maxCycleCount: null as number | null };
-        const newMaxCycle = f.cycleCount != null
-          ? (existing.maxCycleCount != null ? Math.max(existing.maxCycleCount, f.cycleCount) : f.cycleCount)
-          : existing.maxCycleCount;
-        batteryMap.set(serial, {
-          count: existing.count + 1,
-          duration: existing.duration + (f.durationSecs ?? 0),
-          maxCycleCount: newMaxCycle,
-        });
+    for (const f of filteredFlights) {
+      for (const battery of getFlightBatteries(f)) {
+        const serial = normalizeSerial(battery.serial);
+        if (!serial) continue;
+        const current = batteryMap.get(serial) ?? { count: 0, duration: 0, maxCycleCount: null };
+        batteryMap.set(serial, { count: current.count + 1, duration: current.duration + (f.durationSecs ?? 0), maxCycleCount: battery.cycleCount == null ? current.maxCycleCount : Math.max(current.maxCycleCount ?? 0, battery.cycleCount) });
       }
-    });
-
-    // Pair-aware aggregation: each serial keeps its own row, but values include its paired battery.
+    }
     const mergedBySerial = new Map<string, { count: number; duration: number; maxCycleCount: number | null }>();
     for (const serial of batteryMap.keys()) {
       const members = getBatteryGroupMembers(serial, batteryPairIndex);
-      const relevant = members.length > 0 ? members : [serial];
-      let count = 0;
-      let duration = 0;
-      let maxCycleCount: number | null = null;
-      for (const member of relevant) {
-        const usage = batteryMap.get(member);
-        if (!usage) continue;
-        count += usage.count;
-        duration += usage.duration;
-        if (usage.maxCycleCount != null) {
-          maxCycleCount = maxCycleCount != null ? Math.max(maxCycleCount, usage.maxCycleCount) : usage.maxCycleCount;
-        }
-      }
-      mergedBySerial.set(serial, { count, duration, maxCycleCount });
+      const relevant = members.length ? members : [serial];
+      const used = filteredFlights.filter(f => getFlightBatterySerials(f).some(s => relevant.includes(s)));
+      const cycles = relevant.map(s => batteryMap.get(s)?.maxCycleCount).filter((n): n is number => n != null);
+      mergedBySerial.set(serial, { count: used.length, duration: used.reduce((sum, f) => sum + (f.durationSecs ?? 0), 0), maxCycleCount: cycles.length ? Math.max(...cycles) : null });
     }
 
     const batteriesUsed = Array.from(mergedBySerial.entries())
@@ -1955,7 +1938,7 @@ function BatteryHealthList({
   const handleDownloadSummary = async () => {
     if (isExportingSummary || filteredFlights.length === 0) return;
 
-    const batteryFlights = filteredFlights.filter((flight) => normalizeSerial(flight.batterySerial));
+    const batteryFlights = filteredFlights.filter((flight) => getFlightBatterySerials(flight).length > 0);
     setIsExportingSummary(true);
     setExportProgress({ done: 0, total: batteryFlights.length, currentFile: '' });
     try {
@@ -1969,8 +1952,7 @@ function BatteryHealthList({
         });
         try {
           const data = await getFlightData(flight.id, 999999999);
-          const summary = summarizeBatteryFlight(data);
-          if (summary) flightSummaries.push(summary);
+          flightSummaries.push(...summarizeBatteryFlights(data));
         } catch (error) {
           console.error(`Failed to process flight ${flight.id} for battery summary:`, error);
         }
@@ -2552,8 +2534,7 @@ function MaintenanceSection({
     }
 
     const batteryFlights = flights.filter(f => {
-      const flightSerial = normalizeSerial(f.batterySerial);
-      if (!relevant.includes(flightSerial)) return false;
+      if (!getFlightBatterySerials(f).some(serial => relevant.includes(serial))) return false;
       if (!lastResetDate) return true;
       if (!f.startTime) return true;
       return new Date(f.startTime) > lastResetDate;

@@ -382,6 +382,7 @@ impl<'a> DroneDeployParser<'a> {
         );
 
         Ok(ParseResult {
+            details: crate::flight_details::FlightDetails::default(),
             metadata,
             points,
             tags,
@@ -536,6 +537,8 @@ fn extract_messages(info: &str, timestamp_ms: i64, messages: &mut Vec<FlightMess
                             "tip"
                         };
                         messages.push(FlightMessage {
+                            source: None,
+                            code: None,
                             timestamp_ms,
                             message_type: message_type.to_string(),
                             message: message.to_string(),

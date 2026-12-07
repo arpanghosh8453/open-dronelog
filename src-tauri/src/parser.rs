@@ -20,7 +20,6 @@ use tokio::time::timeout;
 
 use dji_log_parser::frame::{records_to_frames, Frame};
 use dji_log_parser::layout::auxiliary::Department;
-use dji_log_parser::layout::details::ProductType;
 use dji_log_parser::record::component_serial::ComponentType;
 use dji_log_parser::record::smart_battery_group::SmartBatteryGroup;
 use dji_log_parser::record::Record;
@@ -53,10 +52,11 @@ const MAX_BATTERY_VOLTAGE_V: f64 = 30.0;
 /// ComponentSerial records store the complete serial with a length prefix.
 #[derive(Debug, Default, Clone)]
 struct ComponentSerials {
+    details: crate::flight_details::FlightDetails,
     aircraft: Option<String>,
     battery: Option<String>,
     rc: Option<String>,
-    /// Battery cycle count extracted from SmartBatteryStatic.loop_times (divided by 256)
+    /// Battery cycle count extracted directly from SmartBatteryStatic.loop_times
     cycle_count: Option<i32>,
     /// Battery life percentage from SmartBatteryStatic
     battery_life: Option<i32>,
@@ -90,7 +90,7 @@ fn extract_component_serials(records: &[Record]) -> ComponentSerials {
         // Extract cycle count from SmartBatteryStatic records
         if let Record::SmartBatteryGroup(SmartBatteryGroup::SmartBatteryStatic(ref sbs)) = record {
             let raw = sbs.loop_times as i32;
-            let normalized = raw / 256;
+            let normalized = raw;
             if normalized > 0 {
                 log::debug!(
                     "SmartBatteryStatic: loop_times={} -> cycle_count={}",
@@ -151,6 +151,7 @@ pub enum ParserError {
 
 /// Result of parsing a DJI log file
 pub struct ParseResult {
+    pub details: crate::flight_details::FlightDetails,
     pub metadata: FlightMetadata,
     pub points: Vec<TelemetryPoint>,
     pub tags: Vec<String>,
@@ -402,6 +403,7 @@ impl<'a> LogParser<'a> {
             }
         };
 
+        let parser = std::sync::Arc::new(parser);
         log::debug!(
             "DJI Parser: version={}, product={:?}, aircraft_sn={}, aircraft_name={}",
             parser.version,
@@ -455,7 +457,10 @@ impl<'a> LogParser<'a> {
         );
 
         // Extract app messages (tips and warnings)
-        let messages = self.extract_messages(&frames, details_total_time_secs);
+        let mut messages = self.extract_messages(&frames, details_total_time_secs);
+        messages.extend(component_serials.details.messages.clone());
+        messages.sort_by_key(|m| m.timestamp_ms);
+        messages.dedup_by(|a, b| a.timestamp_ms == b.timestamp_ms && a.message == b.message);
         log::info!("Extracted {} app messages from log", messages.len());
 
         if points.is_empty() {
@@ -490,16 +495,24 @@ impl<'a> LogParser<'a> {
             file_name,
             display_name,
             file_hash: Some(file_hash.to_string()),
-            drone_model: self.extract_drone_model(&parser),
+            drone_model: self.extract_drone_model(&parser).or_else(|| {
+                frames
+                    .iter()
+                    .find_map(|f| f.osd.drone_type.map(|t| format!("{:?}", t)))
+                    .filter(|m| !m.starts_with("Unknown"))
+            }),
             drone_serial: component_serials
                 .aircraft
                 .clone()
                 .or_else(|| self.extract_serial(&parser)),
             aircraft_name: self.extract_aircraft_name(&parser),
-            battery_serial: component_serials
-                .battery
-                .clone()
-                .or_else(|| self.extract_battery_serial(&parser)),
+            battery_serial: component_serials.battery.clone().or_else(|| {
+                if component_serials.details.batteries.len() > 1 {
+                    None
+                } else {
+                    self.extract_battery_serial(&parser)
+                }
+            }),
             cycle_count: component_serials.cycle_count,
             start_time: self.extract_start_time(&parser),
             end_time: self.extract_end_time(&parser),
@@ -550,6 +563,7 @@ impl<'a> LogParser<'a> {
         log::info!("Generated smart tags: {:?}", tags);
 
         Ok(ParseResult {
+            details: component_serials.details,
             metadata,
             points,
             tags,
@@ -1125,7 +1139,7 @@ impl<'a> LogParser<'a> {
     /// if the DJIFly department override was needed (third-party app like Dronelink).
     async fn get_frames(
         &self,
-        parser: &DJILog,
+        parser: &std::sync::Arc<DJILog>,
         file_hash: &str,
     ) -> Result<(Vec<Frame>, bool, ComponentSerials), ParserError> {
         // Version 13+ requires keychains for decryption
@@ -1175,37 +1189,22 @@ impl<'a> LogParser<'a> {
             (None, false)
         };
 
-        // Clone what we need to move into spawn_blocking
-        // DJILog doesn't implement Clone, so we need to use a raw pointer trick
-        // Instead, we'll re-read the data inside the blocking task
-        // Actually, frames() borrows self, so we need an unsafe approach or restructure.
-        // The simplest safe approach: since parser is on the stack, use a scoped approach.
-        // We use `unsafe` pointer cast to send the parser ref into spawn_blocking.
-        // This is safe because we await the result immediately (parser outlives the task).
-        let parser_ptr = parser as *const DJILog as usize;
+        // Own the parser until the blocking worker finishes, even if its await times out.
+        let parser_owned = parser.clone();
         let result = timeout(
             Duration::from_secs(PARSE_TIMEOUT_SECS),
             tokio::task::spawn_blocking(move || {
-                let parser_ref = unsafe { &*(parser_ptr as *const DJILog) };
+                let parser_ref = parser_owned.as_ref();
                 panic::catch_unwind(panic::AssertUnwindSafe(|| {
                     // Use records() instead of frames() so we can extract
                     // full-length ComponentSerial data before converting to frames.
                     // The details header truncates serials to 16 bytes, but Enterprise
                     // drones have 20-char serials stored in ComponentSerial records.
-                    let mut records = parser_ref.records(keychains)?;
-                    let comp_serials = extract_component_serials(&records);
+                    let records = parser_ref.records(keychains)?;
+                    let mut comp_serials = extract_component_serials(&records);
 
-                    // Filter out corrupt SmartBatteryGroup payloads for DJI Mini 2 & Mini 2 SE
-                    // which would otherwise overwrite valid SmartBattery (magic byte 8) data
-                    match parser_ref.details.product_type {
-                        ProductType::Mini2 | ProductType::Mini2SE => {
-                            records.retain(|r| {
-                                !matches!(r, dji_log_parser::record::Record::SmartBatteryGroup(_))
-                            });
-                        }
-                        _ => {}
-                    }
-
+                    // Version 0.7 validates shifted/implausible battery records itself;
+                    // retain valid Mini 2 static information and measured cell voltages.
                     // Camera records arrive less often than OSD ticks. Preserve their latest
                     // state across frames, including photo state which the library resets.
                     let mut persistent_camera_states = Vec::new();
@@ -1230,7 +1229,29 @@ impl<'a> LogParser<'a> {
                         }
                     }
 
-                    let mut frames = records_to_frames(records, parser_ref.details.clone());
+                    let mut frames = records_to_frames(&records, parser_ref.details.clone());
+
+                    comp_serials.details = crate::flight_details::extract(&records, &frames);
+                    if let Some(b) = comp_serials.details.batteries.first() {
+                        if comp_serials.details.batteries.len() > 1 {
+                            // A missing physical-pack value must not inherit another pack's
+                            // metadata from the legacy unindexed record scan.
+                            comp_serials.battery = b.serial.clone();
+                            comp_serials.cycle_count = b.cycle_count;
+                            comp_serials.battery_life = b.battery_life;
+                        } else {
+                            comp_serials.battery = b.serial.clone().or(comp_serials.battery);
+                            comp_serials.cycle_count = b.cycle_count.or(comp_serials.cycle_count);
+                            comp_serials.battery_life =
+                                b.battery_life.or(comp_serials.battery_life);
+                        }
+                    }
+                    if let Some(sn) = comp_serials.details.serials["aircraft"].as_str() {
+                        comp_serials.aircraft = Some(sn.to_uppercase());
+                    }
+                    if let Some(sn) = comp_serials.details.serials["remoteController"].as_str() {
+                        comp_serials.rc = Some(sn.to_uppercase());
+                    }
 
                     // Override the artificially false values injected by the library with our persistent trackers
                     for (frame, &(is_photo, is_video)) in
@@ -1300,6 +1321,9 @@ impl<'a> LogParser<'a> {
         let mut prev_selected_idx: Option<usize> = None;
 
         let mut prev_is_photo = false;
+        let dual_battery = frames
+            .iter()
+            .any(|f| f.serial.battery2.is_some() || f.battery2.voltage.is_some());
 
         for tick_idx in 0..frames.len() {
             let current_timestamp_ms = (tick_idx as i64) * fallback_interval_ms;
@@ -1486,13 +1510,15 @@ impl<'a> LogParser<'a> {
                 None
             };
             let batt_v = battery.voltage as f64;
-            point.battery_voltage =
-                if batt_v.is_finite() && batt_v > 0.0 && batt_v <= MAX_BATTERY_VOLTAGE_V {
-                    Some(batt_v)
-                } else {
-                    skipped_battery_voltage_clamp += 1;
-                    None
-                };
+            point.battery_voltage = if batt_v.is_finite()
+                && batt_v > 0.0
+                && batt_v <= MAX_BATTERY_VOLTAGE_V.max(f64::from(battery.cell_num) * 5.0)
+            {
+                Some(batt_v)
+            } else {
+                skipped_battery_voltage_clamp += 1;
+                None
+            };
             point.battery_current = Some(battery.current as f64);
             point.battery_temp = Some(battery.temperature as f64);
             // Extract battery capacity telemetry
@@ -1515,6 +1541,25 @@ impl<'a> LogParser<'a> {
             } else {
                 None
             };
+
+            // Legacy single-stream consumers stay attached to the primary physical pack.
+            // Aircraft totals are retained separately in extended data.
+            if dual_battery {
+                let pack = &frame.battery1;
+                point.battery_percent = pack.charge_level.filter(|v| *v <= 100).map(i32::from);
+                point.battery_voltage = pack
+                    .voltage
+                    .map(f64::from)
+                    .filter(|v| v.is_finite() && *v > 0.0 && *v <= 100.0);
+                point.battery_current = pack.current.map(f64::from);
+                point.battery_temp = pack.temperature.map(f64::from);
+                point.battery_full_capacity = pack.full_capacity.map(f64::from);
+                point.battery_remained_capacity = pack.current_capacity.map(f64::from);
+                point.cell_voltages = pack
+                    .cell_voltages
+                    .as_ref()
+                    .map(|cells| cells.iter().copied().map(f64::from).collect());
+            }
 
             point.rc_uplink = rc.uplink_signal.map(i32::from);
             point.rc_downlink = rc.downlink_signal.map(i32::from);
@@ -1726,15 +1771,6 @@ impl<'a> LogParser<'a> {
                 "No"
             }
         }
-        fn fmt_voltage_warning(v: u8) -> String {
-            match v {
-                0 => "Normal".to_string(),
-                1 => "Low".to_string(),
-                2 => "Severe Low".to_string(),
-                3 => "Smart Low".to_string(),
-                n => format!("Level {}", n),
-            }
-        }
         fn fmt_opt_enum<T: std::fmt::Debug>(v: &Option<T>) -> String {
             match v {
                 Some(val) => format!("{:?}", val),
@@ -1755,7 +1791,6 @@ impl<'a> LogParser<'a> {
         let mut prev_gimbal_is_stuck: Option<bool> = None;
 
         // --- Warning-level (operational) ---
-        let mut prev_voltage_warning: Option<u8> = None;
         let mut prev_wave_error: Option<bool> = None;
         let mut prev_is_out_of_limit: Option<bool> = None;
         let mut prev_go_home_status: Option<String> = None;
@@ -1768,8 +1803,8 @@ impl<'a> LogParser<'a> {
         let mut prev_is_imu_preheated: Option<bool> = None;
         let mut prev_can_ioc_work: Option<bool> = None;
 
-        // Flight action still tracked separately for descriptive event messages
-        let mut prev_flight_action_msg = std::option::Option::<&str>::None;
+        // Preserve non-battery flight-action events; battery warnings come from recorded messages.
+        let mut previous_action: Option<&str> = None;
 
         /// Macro: check a boolean field for change and emit a message
         macro_rules! track_bool {
@@ -1778,6 +1813,8 @@ impl<'a> LogParser<'a> {
                 if let Some(prev_val) = $prev {
                     if cur_val != prev_val {
                         $msgs.push(FlightMessage {
+                            source: None,
+                            code: None,
                             timestamp_ms: $ts,
                             message_type: $severity.to_string(),
                             message: format!(
@@ -1800,6 +1837,8 @@ impl<'a> LogParser<'a> {
                 if let Some(ref prev_str) = $prev {
                     if cur_str != *prev_str {
                         $msgs.push(FlightMessage {
+                            source: None,
+                            code: None,
                             timestamp_ms: $ts,
                             message_type: $severity.to_string(),
                             message: format!("{} changed from {} to {}", $name, prev_str, cur_str),
@@ -1833,24 +1872,6 @@ impl<'a> LogParser<'a> {
             };
             let frame = &frames[selected_idx];
 
-            // Extract tip message if present
-            if !frame.app.tip.is_empty() {
-                messages.push(FlightMessage {
-                    timestamp_ms: current_timestamp_ms,
-                    message_type: "tip".to_string(),
-                    message: frame.app.tip.clone(),
-                });
-            }
-
-            // Extract warning message if present
-            if !frame.app.warn.is_empty() {
-                messages.push(FlightMessage {
-                    timestamp_ms: current_timestamp_ms,
-                    message_type: "warn".to_string(),
-                    message: frame.app.warn.clone(),
-                });
-            }
-
             // ============================================================
             //  Caution-level state changes (hardware / sensor errors)
             // ============================================================
@@ -1879,7 +1900,7 @@ impl<'a> LogParser<'a> {
                 messages
             );
             track_bool!(
-                frame.osd.is_acceletor_over_range,
+                frame.osd.is_accelerometer_over_range,
                 prev_is_acceletor_over_range,
                 "Accelerometer Over Range",
                 "caution",
@@ -1930,23 +1951,6 @@ impl<'a> LogParser<'a> {
             // ============================================================
             //  Warning-level state changes (operational)
             // ============================================================
-            {
-                let cur_vw = frame.osd.voltage_warning;
-                if let Some(prev_vw) = prev_voltage_warning {
-                    if cur_vw != prev_vw {
-                        messages.push(FlightMessage {
-                            timestamp_ms: current_timestamp_ms,
-                            message_type: "warn".to_string(),
-                            message: format!(
-                                "Voltage Warning changed from {} to {}",
-                                fmt_voltage_warning(prev_vw),
-                                fmt_voltage_warning(cur_vw)
-                            ),
-                        });
-                    }
-                }
-                prev_voltage_warning = Some(cur_vw);
-            }
             track_bool!(
                 frame.osd.wave_error,
                 prev_wave_error,
@@ -2027,35 +2031,26 @@ impl<'a> LogParser<'a> {
             // ============================================================
             //  Flight Action transitions (descriptive event messages)
             // ============================================================
-            let current_flight_action_msg = frame.osd.flight_action.and_then(|action| {
+            let action = frame.osd.flight_action.and_then(|action| {
                 use dji_log_parser::record::osd::FlightAction;
                 match action {
-                    FlightAction::WarningPowerGoHome => Some("Low Battery RTH Triggered"),
-                    FlightAction::WarningPowerLanding => Some("Low Battery Auto Landing"),
-                    FlightAction::SmartPowerGoHome => Some("Smart RTH Triggered"),
-                    FlightAction::SmartPowerLanding => Some("Smart Auto Landing"),
-                    FlightAction::LowVoltageLanding => Some("Critical Low Voltage Landing"),
-                    FlightAction::LowVoltageGoHome => Some("Low Voltage RTH"),
-                    FlightAction::SeriousLowVoltageLanding => Some("Severe Low Voltage Landing"),
-                    FlightAction::BatteryForceLanding => Some("Battery Forced Landing"),
                     FlightAction::MotorblockLanding => Some("Motor Blocked Forced Landing"),
                     FlightAction::AppRequestForceLanding => Some("App Requested Forced Landing"),
-                    FlightAction::FakeBatteryLanding => Some("Non-intelligent Battery Landing"),
-                    FlightAction::GoHomeAvoid => Some("Obstacle Avoidance during RTH"),
-                    _ => std::option::Option::None,
+                    _ => None,
                 }
             });
-
-            if current_flight_action_msg != prev_flight_action_msg {
-                if let Some(msg) = current_flight_action_msg {
+            if action != previous_action {
+                if let Some(text) = action {
                     messages.push(FlightMessage {
                         timestamp_ms: current_timestamp_ms,
-                        message_type: "warn".to_string(),
-                        message: msg.to_string(),
+                        message_type: "warn".into(),
+                        message: text.into(),
+                        source: Some("OSD".into()),
+                        code: None,
                     });
                 }
             }
-            prev_flight_action_msg = current_flight_action_msg;
+            previous_action = action;
         }
 
         if sampling_plan.has_candidates {
@@ -2379,6 +2374,18 @@ pub async fn run_post_import_steps(
         .get("smart_tags_enabled")
         .and_then(|v| v.as_bool())
         .unwrap_or(true);
+
+    let detail_data = parse_result.details.clone();
+    if let Err(e) = db
+        .run_blocking(move |db| db.save_flight_details(flight_id, &detail_data))
+        .await
+    {
+        log::error!(
+            "Failed to save extended data for flight {}: {}",
+            flight_id,
+            e
+        );
+    }
 
     // 1. Insert smart tags if enabled
     if tags_enabled {

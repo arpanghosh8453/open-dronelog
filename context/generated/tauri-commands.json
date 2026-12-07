@@ -1,5 +1,5 @@
 {
-  "sourceFingerprint": "673041983db83b405a830aae85cc682cdc30786d85008a6f82a3c5a08f0cced8",
+  "sourceFingerprint": "c21f62fd029a4d4fdc2064bc4e483f80d27a0ecbc6a58b04947adc5516f45842",
   "sourceFile": "src/lib/api.ts",
   "commands": [
     "add_flight_tag",
@@ -28,6 +28,7 @@
     "get_enabled_tag_types",
     "get_equipment_names",
     "get_flight_data",
+    "get_flight_detail_page",
     "get_flights",
     "get_keep_upload_settings",
     "get_overview_stats",

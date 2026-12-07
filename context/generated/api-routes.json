@@ -1,5 +1,5 @@
 {
-  "sourceFingerprint": "c24e1a4b7fb8a96965fa8b0eee2c796dd671159c8ca5b03238084b504a4e4413",
+  "sourceFingerprint": "a35df736cda6c8642c99fab600d4387e6295944193afd63ed404bc77800c278e",
   "sourceFile": "src-tauri/src/server.rs",
   "routes": [
     {
@@ -31,6 +31,16 @@
       "path": "/api/flight_data",
       "method": "GET",
       "handler": "get_flight_data"
+    },
+    {
+      "path": "/api/flight_detail_page",
+      "method": "GET",
+      "handler": "get_flight_detail_page"
+    },
+    {
+      "path": "/api/equipment_usage",
+      "method": "GET",
+      "handler": "get_equipment_usage"
     },
     {
       "path": "/api/overview",

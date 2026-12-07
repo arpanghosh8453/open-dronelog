@@ -6,6 +6,8 @@
 //! - Optimized bulk inserts using Appender
 //! - Downsampled query retrieval for large datasets
 
+#[path = "flight_details_db.rs"]
+mod details_store;
 use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
@@ -485,6 +487,27 @@ impl Database {
         Self::ensure_telemetry_column_order(&conn)?;
 
         log::info!("Database schema initialized successfully");
+        conn.execute_batch("CREATE TABLE IF NOT EXISTS flight_details (flight_id BIGINT PRIMARY KEY, metadata VARCHAR NOT NULL);
+            CREATE TABLE IF NOT EXISTS flight_batteries (flight_id BIGINT, slot INTEGER, serial VARCHAR, cycle_count INTEGER, battery_life INTEGER, metadata VARCHAR, PRIMARY KEY(flight_id, slot));
+            CREATE TABLE IF NOT EXISTS flight_detail_samples (flight_id BIGINT, ordinal BIGINT, kind VARCHAR, slot INTEGER, timestamp_ms BIGINT, payload VARCHAR);
+            CREATE INDEX IF NOT EXISTS idx_detail_samples ON flight_detail_samples(flight_id, kind, timestamp_ms);
+            CREATE OR REPLACE VIEW flight_battery_usage AS
+                SELECT f.id AS flight_id, b.slot, b.serial AS battery_serial, b.cycle_count, b.battery_life, f.start_time, f.duration_secs
+                FROM flight_batteries b JOIN flights f ON f.id=b.flight_id WHERE b.serial IS NOT NULL AND b.serial <> ''
+                UNION ALL
+                SELECT f.id, 1, f.battery_serial, f.cycle_count, f.battery_life, f.start_time, f.duration_secs FROM flights f
+                WHERE f.battery_serial IS NOT NULL AND f.battery_serial <> '' AND NOT EXISTS (SELECT 1 FROM flight_batteries b WHERE b.flight_id=f.id AND b.serial IS NOT NULL AND b.serial <> '');
+            CREATE OR REPLACE VIEW flight_battery_samples AS
+                SELECT u.flight_id,u.slot,u.battery_serial,s.timestamp_ms,
+                  try_cast(json_extract(s.payload,'$.chargeLevel') AS INTEGER) AS battery_percent,
+                  try_cast(json_extract(s.payload,'$.fullCapacity') AS DOUBLE) AS battery_full_capacity,
+                  try_cast(json_extract(s.payload,'$.temperature') AS DOUBLE) AS battery_temp
+                FROM flight_battery_usage u JOIN flight_detail_samples s ON s.flight_id=u.flight_id AND s.slot=u.slot AND s.kind='battery'
+                UNION ALL
+                SELECT f.id,1,f.battery_serial,t.timestamp_ms,t.battery_percent,t.battery_full_capacity,t.battery_temp
+                FROM flights f JOIN telemetry t ON t.flight_id=f.id WHERE NOT EXISTS (SELECT 1 FROM flight_batteries b WHERE b.flight_id=f.id);
+            ALTER TABLE flight_messages ADD COLUMN IF NOT EXISTS source VARCHAR;
+            ALTER TABLE flight_messages ADD COLUMN IF NOT EXISTS code VARCHAR;")?;
         Ok(())
     }
 
@@ -717,7 +740,7 @@ impl Database {
                 message         VARCHAR NOT NULL,
                 PRIMARY KEY (flight_id, timestamp_ms, message_type, message)
             );
-            INSERT INTO flight_messages_new SELECT * FROM flight_messages;
+            INSERT INTO flight_messages_new SELECT flight_id, timestamp_ms, message_type, message FROM flight_messages;
             DROP TABLE flight_messages;
             ALTER TABLE flight_messages_new RENAME TO flight_messages;
             CREATE INDEX IF NOT EXISTS idx_flight_messages_flight ON flight_messages(flight_id);
@@ -729,6 +752,7 @@ impl Database {
             params![MIGRATION_KEY, "true"],
         )?;
 
+        conn.execute_batch("ALTER TABLE flight_messages ADD COLUMN IF NOT EXISTS source VARCHAR; ALTER TABLE flight_messages ADD COLUMN IF NOT EXISTS code VARCHAR;")?;
         log::info!("flight_messages PK migration complete");
         Ok(())
     }
@@ -1254,6 +1278,7 @@ impl Database {
         let mut flights: Vec<Flight> = stmt
             .query_map([], |row| {
                 Ok(Flight {
+                    batteries: Vec::new(),
                     id: row.get(0)?,
                     file_name: row.get(1)?,
                     display_name: row.get(2)?,
@@ -1282,6 +1307,29 @@ impl Database {
             })?
             .collect::<Result<Vec<_>, _>>()?;
 
+        let mut battery_map: std::collections::HashMap<
+            i64,
+            Vec<crate::flight_details::BatteryInfo>,
+        > = std::collections::HashMap::new();
+        let mut bs=conn.prepare("SELECT flight_id,slot,serial,cycle_count,battery_life FROM flight_batteries ORDER BY slot")?;
+        for row in bs.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                crate::flight_details::BatteryInfo {
+                    slot: r.get::<_, i32>(1)? as u8,
+                    serial: r.get(2)?,
+                    cycle_count: r.get(3)?,
+                    battery_life: r.get(4)?,
+                    metadata: serde_json::Value::Null,
+                },
+            ))
+        })? {
+            let (id, b) = row?;
+            battery_map.entry(id).or_default().push(b);
+        }
+        for f in &mut flights {
+            f.batteries = battery_map.remove(&f.id).unwrap_or_default();
+        }
         // Load all tags and attach to flights
         // Use a separate query to avoid breaking if flight_tags table doesn't exist yet
         let tag_map = self.get_all_flight_tags_with_conn(&conn);
@@ -1347,6 +1395,7 @@ impl Database {
                 params![flight_id],
                 |row| {
                     Ok(Flight {
+                        batteries: Vec::new(),
                         id: row.get(0)?,
                         file_name: row.get(1)?,
                         display_name: row.get(2)?,
@@ -1379,6 +1428,18 @@ impl Database {
                 other => DatabaseError::DuckDb(other),
             })?;
 
+        let mut bs=conn.prepare("SELECT slot,serial,cycle_count,battery_life FROM flight_batteries WHERE flight_id=? ORDER BY slot")?;
+        flight.batteries = bs
+            .query_map(params![flight_id], |r| {
+                Ok(crate::flight_details::BatteryInfo {
+                    slot: r.get::<_, i32>(0)? as u8,
+                    serial: r.get(1)?,
+                    cycle_count: r.get(2)?,
+                    battery_life: r.get(3)?,
+                    metadata: serde_json::Value::Null,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
         // Load tags for this flight
         if let Ok(mut stmt) =
             conn.prepare("SELECT tag, tag_type FROM flight_tags WHERE flight_id = ? ORDER BY tag")
@@ -1731,6 +1792,16 @@ impl Database {
         let _workload = self.workload.write();
         let conn = self.conn.lock().unwrap();
 
+        for table in [
+            "flight_details",
+            "flight_batteries",
+            "flight_detail_samples",
+        ] {
+            conn.execute(
+                &format!("DELETE FROM {table} WHERE flight_id = ?"),
+                params![flight_id],
+            )?;
+        }
         conn.execute(
             "DELETE FROM telemetry WHERE flight_id = ?",
             params![flight_id],
@@ -1761,6 +1832,13 @@ impl Database {
         let _workload = self.workload.write();
         let conn = self.conn.lock().unwrap();
 
+        for table in [
+            "flight_details",
+            "flight_batteries",
+            "flight_detail_samples",
+        ] {
+            conn.execute(&format!("DELETE FROM {table}"), params![])?;
+        }
         conn.execute("DELETE FROM telemetry", params![])?;
         let _ = conn.execute("DELETE FROM flight_tags", params![]);
         let _ = conn.execute("DELETE FROM flight_messages", params![]);
@@ -1782,18 +1860,18 @@ impl Database {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
             r#"
-            SELECT f.id, CAST(f.start_time AS VARCHAR), MAX(t.battery_full_capacity)
-            FROM flights f
-            JOIN telemetry t ON t.flight_id = f.id
-            WHERE f.battery_serial = ?
-              AND t.battery_full_capacity IS NOT NULL
-              AND t.battery_full_capacity > 0
-            GROUP BY f.id, f.start_time
-            ORDER BY f.start_time ASC
+            SELECT flight_id, CAST(start_time AS VARCHAR), MAX(capacity) FROM (
+              SELECT u.flight_id,u.start_time,try_cast(json_extract(s.payload,'$.fullCapacity') AS DOUBLE) AS capacity
+              FROM flight_battery_usage u JOIN flight_detail_samples s ON s.flight_id=u.flight_id AND s.slot=u.slot AND s.kind='battery'
+              WHERE u.battery_serial = ?
+              UNION ALL
+              SELECT f.id,f.start_time,t.battery_full_capacity FROM flights f JOIN telemetry t ON t.flight_id=f.id
+              WHERE f.battery_serial = ? AND NOT EXISTS (SELECT 1 FROM flight_batteries b WHERE b.flight_id=f.id)
+            ) values_by_flight WHERE capacity > 0 GROUP BY flight_id,start_time ORDER BY start_time ASC
             "#,
         )?;
         let rows = stmt
-            .query_map(params![battery_serial], |row| {
+            .query_map(params![battery_serial, battery_serial], |row| {
                 Ok((row.get(0)?, row.get(1)?, row.get(2)?))
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -1845,7 +1923,7 @@ impl Database {
             r#"
             SELECT battery_serial, COUNT(*)::BIGINT AS flight_count, COALESCE(SUM(duration_secs), 0)::DOUBLE AS total_duration,
                    MAX(cycle_count)::INTEGER AS max_cycle_count
-            FROM flights
+            FROM flight_battery_usage
             WHERE battery_serial IS NOT NULL AND battery_serial <> ''
             GROUP BY battery_serial
             ORDER BY flight_count DESC
@@ -2006,15 +2084,15 @@ impl Database {
             r#"
             SELECT
                 f.id,
-                f.battery_serial,
+                t.battery_serial,
                 CAST(f.start_time AS VARCHAR) AS start_time,
                 COALESCE(f.duration_secs, 0)::DOUBLE AS duration_secs,
                 (MAX(t.battery_percent) - MIN(t.battery_percent))::DOUBLE AS delta_percent
             FROM flights f
-            JOIN telemetry t ON f.id = t.flight_id
-            WHERE f.battery_serial IS NOT NULL AND f.battery_serial <> ''
+            JOIN flight_battery_samples t ON f.id = t.flight_id
+            WHERE t.battery_serial IS NOT NULL AND t.battery_serial <> ''
               AND t.battery_percent IS NOT NULL
-            GROUP BY f.id, f.battery_serial, f.start_time, f.duration_secs
+            GROUP BY f.id, t.battery_serial, f.start_time, f.duration_secs
             ORDER BY f.start_time ASC
             "#,
         )?;
@@ -2280,7 +2358,7 @@ impl Database {
         // statement; INSERT OR IGNORE still skips rows that would break the primary key.
         conn.execute_batch(
             "CREATE TEMP TABLE IF NOT EXISTS flight_messages_staging (
-                flight_id BIGINT, timestamp_ms BIGINT, message_type VARCHAR, message VARCHAR
+                flight_id BIGINT, timestamp_ms BIGINT, message_type VARCHAR, message VARCHAR, source VARCHAR, code VARCHAR
             );
             DELETE FROM flight_messages_staging;",
         )?;
@@ -2292,14 +2370,16 @@ impl Database {
                         flight_id,
                         msg.timestamp_ms,
                         msg.message_type,
-                        msg.message
+                        msg.message,
+                        msg.source,
+                        msg.code
                     ])?;
                 }
                 appender.flush()?;
             }
             conn.execute(
-                "INSERT OR IGNORE INTO flight_messages (flight_id, timestamp_ms, message_type, message)
-                 SELECT DISTINCT flight_id, timestamp_ms, message_type, message FROM flight_messages_staging",
+                "INSERT OR IGNORE INTO flight_messages (flight_id, timestamp_ms, message_type, message, source, code)
+                 SELECT DISTINCT flight_id, timestamp_ms, message_type, message, source, code FROM flight_messages_staging",
                 params![],
             )?;
             Ok(())
@@ -2318,11 +2398,13 @@ impl Database {
     pub fn get_flight_messages(&self, flight_id: i64) -> Result<Vec<FlightMessage>, DatabaseError> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT timestamp_ms, message_type, message FROM flight_messages WHERE flight_id = ? ORDER BY timestamp_ms",
+            "SELECT timestamp_ms, message_type, message, source, code FROM flight_messages WHERE flight_id = ? ORDER BY timestamp_ms",
         )?;
         let messages = stmt
             .query_map(params![flight_id], |row| {
                 Ok(FlightMessage {
+                    source: row.get(3)?,
+                    code: row.get(4)?,
                     timestamp_ms: row.get(0)?,
                     message_type: row.get(1)?,
                     message: row.get(2)?,
@@ -2652,6 +2734,16 @@ impl Database {
     /// Clear all sync blacklist entries.
     pub fn clear_sync_blacklist(&self) -> Result<(), DatabaseError> {
         let conn = self.conn.lock().unwrap();
+        for table in [
+            "flight_details",
+            "flight_batteries",
+            "flight_detail_samples",
+        ] {
+            conn.execute(
+                &format!("DELETE FROM {table} WHERE flight_id NOT IN (SELECT id FROM flights)"),
+                params![],
+            )?;
+        }
         conn.execute("DELETE FROM sync_blacklist", [])?;
         Ok(())
     }
@@ -3132,6 +3224,16 @@ impl Database {
 
         let conn = self.conn.lock().unwrap();
 
+        for table in [
+            "flight_details",
+            "flight_batteries",
+            "flight_detail_samples",
+        ] {
+            conn.execute_batch(&format!(
+                "COPY {table} TO '{}' (FORMAT PARQUET, COMPRESSION ZSTD)",
+                temp_dir.join(format!("{table}.parquet")).to_string_lossy()
+            ))?;
+        }
         // Export each table to Parquet (fast, compressed, columnar)
         let flights_path = temp_dir.join("flights.parquet");
         let telemetry_path = temp_dir.join("telemetry.parquet");
@@ -3193,6 +3295,9 @@ impl Database {
         let mut tar = tar::Builder::new(gz);
 
         for name in &[
+            "flight_details.parquet",
+            "flight_batteries.parquet",
+            "flight_detail_samples.parquet",
             "flights.parquet",
             "telemetry.parquet",
             "keychains.parquet",
@@ -3338,6 +3443,20 @@ impl Database {
             |row| row.get(0),
         )?;
 
+        for table in [
+            "flight_details",
+            "flight_batteries",
+            "flight_detail_samples",
+        ] {
+            conn.execute_batch(&format!("DELETE FROM {table} WHERE flight_id NOT IN (SELECT id FROM flights) OR flight_id IN (SELECT id FROM read_parquet('{}'))",flights_path.to_string_lossy()))?;
+            let path = temp_dir.join(format!("{table}.parquet"));
+            if path.exists() {
+                conn.execute_batch(&format!(
+                    "INSERT INTO {table} BY NAME SELECT * FROM read_parquet('{}')",
+                    path.to_string_lossy()
+                ))?;
+            }
+        }
         // --- Restore telemetry ---
         on_progress(45, "Restoring telemetry");
         if telemetry_path.exists() {

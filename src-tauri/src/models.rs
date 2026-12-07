@@ -37,6 +37,8 @@ pub struct FlightMetadata {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Flight {
+    #[serde(default)]
+    pub batteries: Vec<crate::flight_details::BatteryInfo>,
     pub id: i64,
     pub file_name: String,
     pub display_name: String,
@@ -178,6 +180,10 @@ pub struct TelemetryRecord {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FlightMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
     pub timestamp_ms: i64,
     pub message_type: String, // "tip", "warn", or "caution"
     pub message: String,
@@ -187,6 +193,8 @@ pub struct FlightMessage {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FlightDataResponse {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<crate::flight_details::FlightDetails>,
     pub flight: Flight,
     pub telemetry: TelemetryData,
     pub track: Vec<[f64; 3]>, // [lng, lat, height] for map

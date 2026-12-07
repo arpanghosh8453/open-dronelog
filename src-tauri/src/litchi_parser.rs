@@ -266,6 +266,7 @@ impl<'a> LitchiParser<'a> {
         log::info!("Generated smart tags: {:?}", tags);
 
         Ok(ParseResult {
+            details: crate::flight_details::FlightDetails::default(),
             metadata,
             points,
             tags,

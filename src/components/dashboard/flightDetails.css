@@ -1,0 +1,38 @@
+.flight-detail-panel { margin: 0 1rem; border-bottom: 1px solid var(--ui-border); color: var(--ui-text); font-size: .875rem; }
+.flight-detail-toolbar, .flight-detail-heading, .detail-pagination { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.flight-detail-toolbar { padding: .5rem 0; }
+.flight-detail-panel button, .flight-detail-dialog button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 36px; padding: .4rem .65rem; border: 1px solid var(--ui-border); border-radius: 6px; color: var(--ui-text); background: transparent; }
+.flight-detail-panel button:hover:not(:disabled), .flight-detail-dialog button:hover:not(:disabled) { background: var(--ui-hover); }
+.flight-detail-panel button:disabled, .flight-detail-dialog button:disabled { opacity: .5; cursor: not-allowed; }
+.flight-detail-panel :is(button,input,select):focus-visible, .flight-detail-dialog :is(button,input,select):focus-visible, .detail-table-scroll:focus-visible { outline: 2px solid #78a1d3; outline-offset: 3px; }
+.flight-detail-body { padding: 1rem 0; }
+.detail-description { color: var(--ui-secondary); line-height: 1.55; }
+.flight-detail-toolbar .detail-description { margin-left: .5rem; font-size: .75rem; }
+.detail-filters { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin: .75rem 0; }
+.detail-filters label { display: flex; flex-direction: column; gap: .35rem; color: var(--ui-secondary); font-size: .875rem; min-width: 0; }
+.detail-filters input, .detail-filters select { min-height: 38px; max-width: 100%; padding: .4rem .65rem; border: 1px solid var(--ui-border); border-radius: 6px; background: var(--ui-input); color: var(--ui-text); font: inherit; }
+.detail-filters input { width: 10rem; }
+.flight-detail-dialog { width: min(1120px, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 1.25rem; border: 1px solid var(--ui-border); border-radius: 12px; color: var(--ui-text); background: var(--ui-raised); box-shadow: var(--ui-shadow); font-family: var(--ui-font); }
+.flight-detail-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+.flight-detail-dialog > :not(.detail-table-scroll) { flex-shrink: 0; }
+.flight-detail-dialog > .detail-table-scroll { flex: 1 1 auto; min-height: 0; }
+.flight-detail-dialog::backdrop { background: rgb(0 0 0 / .6); }
+.flight-detail-heading h2 { font-size: 1rem; font-weight: 600; }
+.detail-table-scroll { width: 100%; max-height: 48dvh; overflow: auto; margin: .75rem 0; }
+.detail-table-scroll table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.detail-table-scroll :is(th,td) { padding: .65rem .75rem; text-align: left; border-bottom: 1px solid var(--ui-border); white-space: nowrap; }
+.detail-table-scroll thead th { position: sticky; top: 0; background: var(--ui-raised); font-weight: 600; }
+.detail-table-scroll tbody tr:hover { background: var(--ui-hover); }
+.detail-table-scroll caption { text-align: left; padding-bottom: .75rem; }
+.detail-pagination { margin-top: .75rem; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.detail-pagination > div { display: flex; gap: .5rem; }
+.detail-error { color: var(--ui-text); padding: .75rem 0; overflow-wrap: anywhere; }
+.detail-empty { padding: 1.5rem 0; color: var(--ui-secondary); }
+.detail-status { min-height: 1.5rem; font-size: .875rem; color: var(--ui-secondary); }
+@media (max-width: 640px) {
+  .flight-detail-toolbar .detail-description { display: none; }
+  .flight-detail-dialog { width: calc(100% - 1rem); padding: 1rem; max-height: calc(100dvh - 1rem); }
+  .detail-filters label { flex: 1 1 120px; }
+  .detail-filters input { width: 100%; }
+  .flight-detail-panel button, .flight-detail-dialog button { min-height: 44px; }
+}
