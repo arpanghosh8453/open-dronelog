@@ -207,7 +207,7 @@ pub struct FlightMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
     pub timestamp_ms: i64,
-    pub message_type: String, // "tip", "warn", or "caution"
+    pub message_type: String, // "info", "tip", "warn", or "caution"
     pub message: String,
 }
 

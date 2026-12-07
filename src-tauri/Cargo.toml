@@ -44,7 +44,7 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 duckdb = { version = "1.1.1", features = ["bundled", "json", "parquet"] }
 
 # DJI Log Parser
-dji-log-parser = "=0.7.0"
+dji-log-parser = "=0.8.0"
 
 # Async Runtime
 tokio = { version = "1", features = ["full"] }

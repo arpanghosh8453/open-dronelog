@@ -721,6 +721,7 @@
     "viewDetails": "Vedi dettagli del volo"
   },
   "telemetry": {
+    "batteryCurrent": "Corrente della batteria",
     "height": "Altezza",
     "vpsHeight": "Altezza VPS",
     "altitudeGps": "Altitudine (GPS)",
@@ -1003,7 +1004,29 @@
     "copyFailed": "Impossibile copiare. Seleziona il testo e copialo manualmente.",
     "limitHelp": "Questo profilo ha 10 connessioni attive. Revoca un agente associato prima di generare un altro token."
   },
+  "flightEvents": {
+    "active": "Avviso batteria attivato · {{warning}}",
+    "cleared": "Avviso batteria disattivato · {{warning}}",
+    "lowBattery": "Batteria scarica",
+    "criticalBattery": "Batteria a livello critico",
+    "returnBattery": "Soglia di ritorno al punto di partenza",
+    "landBattery": "Soglia di atterraggio",
+    "buttonPressed": "Pulsante «{{button}}» premuto",
+    "returnButton": "Ritorno al punto di partenza",
+    "shutterButton": "Scatto foto",
+    "recordButton": "Registrazione video",
+    "playbackButton": "Riproduzione",
+    "flightMode": "Modalità di volo · {{mode}}",
+    "c1Button": "C1",
+    "c2Button": "C2"
+  },
   "flightDetails": {
+    "gimbal": "Gimbal",
+    "scrollTimeline": "Cronologia del volo",
+    "stickAileron": "Levetta di rollio",
+    "stickElevator": "Levetta di beccheggio",
+    "stickThrottle": "Levetta dell’acceleratore",
+    "stickRudder": "Levetta di imbardata",
     "title": "Dati di volo",
     "adsb": "Aeromobili vicini · ADS-B",
     "close": "Chiudi aeromobili vicini",
@@ -1091,6 +1114,9 @@
     "saveError": "Impossibile salvare il nome. Riprova.",
     "equipmentUsage": "{{count}} voli · {{minutes}} min totali",
     "usageHistory": "Cronologia d’uso del componente",
+    "model": "Modello",
+    "openFlight": "Apri {{name}}",
+    "noEquipmentFlights": "Nessun volo ha utilizzato questa attrezzatura.",
     "flight": "Volo",
     "date": "Data",
     "solutionNone": "Nessuna soluzione",

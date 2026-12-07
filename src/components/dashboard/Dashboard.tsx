@@ -48,6 +48,7 @@ export function Dashboard() {
   const { t } = useTranslation();
   const [showSettings, setShowSettings] = useState(false);
   const [showMessagesModal, setShowMessagesModal] = useState(false);
+  const flightScrollRef = useRef<HTMLDivElement>(null);
   const [activeView, setActiveView] = useState<'flights' | 'overview' | 'chat'>(() => window.location.hash === '#chat' ? 'chat' : 'overview');
   const activeChatProfile = useFlightStore(state => state.activeProfile);
   // Report links stay scoped to the profile that generated their evidence.
@@ -704,11 +705,10 @@ export function Dashboard() {
           </div>
         ) : currentFlightData ? (
           <>
-              <div className="w-full h-full min-h-0 overflow-y-auto overflow-x-hidden">
+              <div ref={flightScrollRef} className="w-full h-full min-h-0 overflow-y-auto overflow-x-hidden pb-24 md:pb-0">
                 <div className="w-full min-h-full md:min-h-[780px] flex flex-col">
                 {/* Stats Bar */}
                 <FlightStats data={currentFlightData} />
-                <FlightDetailsPanel key={currentFlightData.flight.id} data={currentFlightData} />
 
                 {/* Charts and Map Grid */}
                 <div id="main-panels" className={`${shouldStackPanels ? 'flex-none' : 'flex-1'} md:min-h-[620px] flex flex-col ${shouldStackPanels ? '' : 'md:flex-row'} gap-4 p-4 overflow-visible ${shouldStackPanels ? '' : 'md:overflow-hidden'}`}>
@@ -855,6 +855,14 @@ export function Dashboard() {
                     </div>
                   </div>
                 </div>
+                <FlightDetailsPanel
+                  key={currentFlightData.flight.id}
+                  data={currentFlightData}
+                  onOpenFlight={id => {
+                    flightScrollRef.current?.scrollTo({ top: 0 });
+                    void useFlightStore.getState().selectFlight(id);
+                  }}
+                />
               </div>
             </div>
             {/* Flight Messages Modal */}

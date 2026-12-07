@@ -198,11 +198,78 @@ impl Database {
         limit: usize,
     ) -> Result<Value, DatabaseError> {
         let conn = self.conn.lock().unwrap();
-        let filter="EXISTS (SELECT 1 FROM json_each(json_extract(d.metadata, '$.serials')) c WHERE upper(trim(json_extract_string(c.value, '$'))) = ?)";
         let serial = serial.trim().to_uppercase();
-        let (total,duration):(i64,f64)=conn.query_row(&format!("SELECT count(*), coalesce(sum(f.duration_secs),0) FROM flight_details d JOIN flights f ON f.id=d.flight_id WHERE {filter}"), params![serial], |r|Ok((r.get(0)?,r.get(1)?)))?;
-        let mut stmt=conn.prepare(&format!("SELECT f.id, coalesce(f.display_name,f.file_name), CAST(f.start_time AS VARCHAR), f.duration_secs FROM flight_details d JOIN flights f ON f.id=d.flight_id WHERE {filter} ORDER BY f.start_time DESC NULLS LAST, f.id DESC LIMIT ? OFFSET ?"))?;
-        let rows=stmt.query_map(params![serial,limit.clamp(1,100) as i64,offset.min(i64::MAX as usize) as i64],|r|Ok(json!({"id":r.get::<_,i64>(0)?,"name":r.get::<_,String>(1)?,"startTime":r.get::<_,Option<String>>(2)?,"durationSecs":r.get::<_,Option<f64>>(3)?})))?.collect::<Result<Vec<_>,_>>()?;
-        Ok(json!({"total":total,"durationSecs":duration,"rows":rows}))
+        if serial.is_empty() {
+            return Ok(json!({"total": 0, "durationSecs": 0, "rows": []}));
+        }
+
+        // Legacy flights can still match aircraft, batteries, and controllers by serial.
+        let matching_flights = "
+            FROM flights f
+            LEFT JOIN flight_details d ON d.flight_id = f.id
+            WHERE ? IN (upper(trim(f.drone_serial)), upper(trim(f.battery_serial)), upper(trim(f.rc_serial)))
+               OR EXISTS (
+                   SELECT 1 FROM flight_batteries b
+                   WHERE b.flight_id = f.id AND upper(trim(b.serial)) = ?
+               )
+               OR EXISTS (
+                   SELECT 1 FROM json_each(json_extract(d.metadata, '$.serials')) c
+                   WHERE upper(trim(json_extract_string(c.value, '$'))) = ?
+               )";
+        let (total, duration): (i64, f64) = conn.query_row(
+            &format!("SELECT count(*), coalesce(sum(f.duration_secs), 0) {matching_flights}"),
+            params![serial, serial, serial],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        let mut stmt = conn.prepare(&format!(
+            r#"
+            WITH page AS (
+                SELECT f.id, coalesce(f.display_name, f.file_name) AS name,
+                       f.drone_model, f.start_time, f.duration_secs, f.total_distance
+                {matching_flights}
+                ORDER BY f.start_time DESC NULLS LAST, f.id DESC
+                LIMIT ? OFFSET ?
+            )
+            SELECT p.id, p.name, p.drone_model, epoch_ms(p.start_time), p.duration_secs, p.total_distance,
+                   COALESCE((
+                       SELECT to_json(list(struct_pack(tag := ft.tag, "tagType" := ft.tag_type) ORDER BY ft.tag))::VARCHAR
+                       FROM flight_tags ft WHERE ft.flight_id = p.id
+                   ), '[]')
+            FROM page p
+            ORDER BY p.start_time DESC NULLS LAST, p.id DESC
+            "#
+        ))?;
+        let rows = stmt
+            .query_map(
+                params![
+                    serial, serial, serial,
+                    limit.clamp(1, 100) as i64,
+                    offset.min(i64::MAX as usize) as i64,
+                ],
+                |row| {
+                    let start = row
+                        .get::<_, Option<i64>>(3)?
+                        .and_then(chrono::DateTime::from_timestamp_millis)
+                        .map(|date| date.to_rfc3339());
+                    let tags: Value = serde_json::from_str(&row.get::<_, String>(6)?).map_err(|error| {
+                        duckdb::Error::FromSqlConversionFailure(
+                            6,
+                            duckdb::types::Type::Text,
+                            Box::new(error),
+                        )
+                    })?;
+                    Ok(json!({
+                        "id": row.get::<_, i64>(0)?,
+                        "name": row.get::<_, String>(1)?,
+                        "droneModel": row.get::<_, Option<String>>(2)?,
+                        "startTime": start,
+                        "durationSecs": row.get::<_, Option<f64>>(4)?,
+                        "totalDistance": row.get::<_, Option<f64>>(5)?,
+                        "tags": tags,
+                    }))
+                },
+            )?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(json!({"total": total, "durationSecs": duration, "rows": rows}))
     }
 }

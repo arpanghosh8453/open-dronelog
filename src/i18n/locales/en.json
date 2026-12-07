@@ -724,6 +724,7 @@
     "viewDetails": "View flight details"
   },
   "telemetry": {
+    "batteryCurrent": "Battery current",
     "height": "Height",
     "vpsHeight": "VPS Height",
     "altitudeGps": "Altitude (GPS)",
@@ -1005,7 +1006,29 @@
     "copyFailed": "Could not copy. Select the text and copy it manually.",
     "limitHelp": "This profile has 10 active connections. Revoke a paired agent before generating another token."
   },
+  "flightEvents": {
+    "active": "Battery warning triggered · {{warning}}",
+    "cleared": "Battery warning cleared · {{warning}}",
+    "lowBattery": "Low battery",
+    "criticalBattery": "Critical battery",
+    "returnBattery": "Return-to-home threshold",
+    "landBattery": "Landing threshold",
+    "buttonPressed": "{{button}} button pressed",
+    "returnButton": "Return to home",
+    "shutterButton": "Shutter",
+    "recordButton": "Record",
+    "playbackButton": "Playback",
+    "flightMode": "Flight mode · {{mode}}",
+    "c1Button": "C1",
+    "c2Button": "C2"
+  },
   "flightDetails": {
+    "gimbal": "Gimbal",
+    "scrollTimeline": "Flight timeline",
+    "stickAileron": "Aileron stick",
+    "stickElevator": "Elevator stick",
+    "stickThrottle": "Throttle stick",
+    "stickRudder": "Rudder stick",
     "title": "Flight data",
     "adsb": "Nearby aircraft · ADS-B",
     "close": "Close nearby aircraft",
@@ -1093,6 +1116,9 @@
     "saveError": "The name could not be saved. Try again.",
     "equipmentUsage": "{{count}} flights · {{minutes}} min total",
     "usageHistory": "Component usage history",
+    "model": "Model",
+    "openFlight": "Open {{name}}",
+    "noEquipmentFlights": "No flights used this equipment.",
     "flight": "Flight",
     "date": "Date",
     "solutionNone": "No fix",

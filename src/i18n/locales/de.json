@@ -721,6 +721,7 @@
     "viewDetails": "Flugdetails anzeigen"
   },
   "telemetry": {
+    "batteryCurrent": "Akkustrom",
     "height": "Höhe",
     "vpsHeight": "VPS-Höhe",
     "altitudeGps": "Höhe (GPS)",
@@ -1002,7 +1003,29 @@
     "copyFailed": "Kopieren fehlgeschlagen. Text auswählen und manuell kopieren.",
     "limitHelp": "Dieses Profil hat 10 aktive Verbindungen. Widerrufen Sie einen verbundenen Agenten, bevor Sie ein weiteres Token erstellen."
   },
+  "flightEvents": {
+    "active": "Akkuwarnung ausgelöst · {{warning}}",
+    "cleared": "Akkuwarnung aufgehoben · {{warning}}",
+    "lowBattery": "Niedriger Akkustand",
+    "criticalBattery": "Kritischer Akkustand",
+    "returnBattery": "Schwelle für die Rückkehr",
+    "landBattery": "Landeschwelle",
+    "buttonPressed": "Taste „{{button}}“ gedrückt",
+    "returnButton": "Rückkehr",
+    "shutterButton": "Fotoauslöser",
+    "recordButton": "Videoaufnahme",
+    "playbackButton": "Wiedergabe",
+    "flightMode": "Flugmodus · {{mode}}",
+    "c1Button": "C1",
+    "c2Button": "C2"
+  },
   "flightDetails": {
+    "gimbal": "Gimbal",
+    "scrollTimeline": "Flugzeitachse",
+    "stickAileron": "Querruder-Steuerknüppel",
+    "stickElevator": "Höhenruder-Steuerknüppel",
+    "stickThrottle": "Gas-Steuerknüppel",
+    "stickRudder": "Seitenruder-Steuerknüppel",
     "title": "Flugdaten",
     "adsb": "Flugzeuge in der Nähe · ADS-B",
     "close": "Flugzeuge in der Nähe schließen",
@@ -1090,6 +1113,9 @@
     "saveError": "Der Name konnte nicht gespeichert werden. Erneut versuchen.",
     "equipmentUsage": "{{count}} Flüge · insgesamt {{minutes}} min",
     "usageHistory": "Nutzungsverlauf der Komponente",
+    "model": "Modell",
+    "openFlight": "{{name}} öffnen",
+    "noEquipmentFlights": "Dieses Gerät wurde in keinem Flug verwendet.",
     "flight": "Flug",
     "date": "Datum",
     "solutionNone": "Keine Positionslösung",

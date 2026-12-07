@@ -724,6 +724,7 @@
     "viewDetails": "Просмотреть детали полёта"
   },
   "telemetry": {
+    "batteryCurrent": "Ток аккумулятора",
     "height": "Высота",
     "vpsHeight": "Высота VPS",
     "altitudeGps": "Высота (GPS)",
@@ -1007,7 +1008,29 @@
     "copyFailed": "Не удалось скопировать. Выделите текст и скопируйте вручную.",
     "limitHelp": "У этого профиля 10 активных подключений. Отзовите доступ у одного из агентов, прежде чем создавать новый токен."
   },
+  "flightEvents": {
+    "active": "Выдано предупреждение об аккумуляторе · {{warning}}",
+    "cleared": "Снято предупреждение об аккумуляторе · {{warning}}",
+    "lowBattery": "Низкий заряд",
+    "criticalBattery": "Критический заряд",
+    "returnBattery": "Порог возврата домой",
+    "landBattery": "Порог посадки",
+    "buttonPressed": "Нажата кнопка «{{button}}»",
+    "returnButton": "Возврат домой",
+    "shutterButton": "Затвор",
+    "recordButton": "Запись видео",
+    "playbackButton": "Воспроизведение",
+    "flightMode": "Режим полёта · {{mode}}",
+    "c1Button": "C1",
+    "c2Button": "C2"
+  },
   "flightDetails": {
+    "gimbal": "Подвес",
+    "scrollTimeline": "Шкала времени полёта",
+    "stickAileron": "Ручка крена",
+    "stickElevator": "Ручка тангажа",
+    "stickThrottle": "Ручка газа",
+    "stickRudder": "Ручка рыскания",
     "title": "Данные полёта",
     "adsb": "Воздушные суда поблизости · ADS-B",
     "close": "Закрыть воздушные суда поблизости",
@@ -1095,6 +1118,9 @@
     "saveError": "Не удалось сохранить название. Повторите попытку.",
     "equipmentUsage": "Полётов: {{count}} · всего {{minutes}} мин",
     "usageHistory": "История использования компонента",
+    "model": "Модель",
+    "openFlight": "Открыть {{name}}",
+    "noEquipmentFlights": "Это оборудование не использовалось ни в одном полёте.",
     "flight": "Полёт",
     "date": "Дата",
     "solutionNone": "Нет решения",

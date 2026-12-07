@@ -724,6 +724,7 @@
     "viewDetails": "Uçuş detaylarını görüntüle"
   },
   "telemetry": {
+    "batteryCurrent": "Pil akımı",
     "height": "Yükseklik",
     "vpsHeight": "VPS Yüksekliği",
     "altitudeGps": "Yükseklik (GPS)",
@@ -1005,7 +1006,29 @@
     "copyFailed": "Kopyalanamadı. Metni seçip elle kopyalayın.",
     "limitHelp": "Bu profilde 10 etkin bağlantı var. Yeni bir token oluşturmadan önce eşleştirilmiş bir ajanı iptal edin."
   },
+  "flightEvents": {
+    "active": "Pil uyarısı etkinleşti · {{warning}}",
+    "cleared": "Pil uyarısı sona erdi · {{warning}}",
+    "lowBattery": "Düşük pil seviyesi",
+    "criticalBattery": "Kritik pil seviyesi",
+    "returnBattery": "Kalkış noktasına dönüş eşiği",
+    "landBattery": "İniş eşiği",
+    "buttonPressed": "«{{button}}» düğmesine basıldı",
+    "returnButton": "Kalkış noktasına dönüş",
+    "shutterButton": "Deklanşör",
+    "recordButton": "Video kaydı",
+    "playbackButton": "Oynatma",
+    "flightMode": "Uçuş modu · {{mode}}",
+    "c1Button": "C1",
+    "c2Button": "C2"
+  },
   "flightDetails": {
+    "gimbal": "Gimbal",
+    "scrollTimeline": "Uçuş zaman çizelgesi",
+    "stickAileron": "Yatış çubuğu",
+    "stickElevator": "Yunuslama çubuğu",
+    "stickThrottle": "Gaz çubuğu",
+    "stickRudder": "Sapma çubuğu",
     "title": "Uçuş verileri",
     "adsb": "Yakındaki hava araçları · ADS-B",
     "close": "Yakındaki hava araçlarını kapat",
@@ -1093,6 +1116,9 @@
     "saveError": "Ad kaydedilemedi. Tekrar deneyin.",
     "equipmentUsage": "{{count}} uçuş · toplam {{minutes}} dk",
     "usageHistory": "Bileşen kullanım geçmişi",
+    "model": "Model",
+    "openFlight": "{{name}} uçuşunu aç",
+    "noEquipmentFlights": "Bu ekipman hiçbir uçuşta kullanılmadı.",
     "flight": "Uçuş",
     "date": "Tarih",
     "solutionNone": "Konum çözümü yok",

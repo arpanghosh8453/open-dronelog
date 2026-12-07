@@ -719,6 +719,7 @@
     "viewDetails": "Zobacz szczegóły lotu"
   },
   "telemetry": {
+    "batteryCurrent": "Prąd akumulatora",
     "height": "Wysokość",
     "vpsHeight": "Wysokość VPS",
     "altitudeGps": "Wysokość (GPS)",
@@ -1000,7 +1001,29 @@
     "copyFailed": "Nie można skopiować. Zaznacz tekst i skopiuj go ręcznie.",
     "limitHelp": "Ten profil ma 10 aktywnych połączeń. Unieważnij sparowanego agenta przed wygenerowaniem kolejnego tokenu."
   },
+  "flightEvents": {
+    "active": "Włączono ostrzeżenie o stanie akumulatora · {{warning}}",
+    "cleared": "Wyłączono ostrzeżenie o stanie akumulatora · {{warning}}",
+    "lowBattery": "Niski poziom naładowania",
+    "criticalBattery": "Krytyczny poziom naładowania",
+    "returnBattery": "Próg powrotu do punktu startu",
+    "landBattery": "Próg lądowania",
+    "buttonPressed": "Naciśnięto przycisk „{{button}}”",
+    "returnButton": "Powrót do punktu startu",
+    "shutterButton": "Migawka",
+    "recordButton": "Nagrywanie",
+    "playbackButton": "Odtwarzanie",
+    "flightMode": "Tryb lotu · {{mode}}",
+    "c1Button": "C1",
+    "c2Button": "C2"
+  },
   "flightDetails": {
+    "gimbal": "Gimbal",
+    "scrollTimeline": "Oś czasu lotu",
+    "stickAileron": "Drążek przechylenia",
+    "stickElevator": "Drążek pochylenia",
+    "stickThrottle": "Drążek gazu",
+    "stickRudder": "Drążek odchylenia",
     "title": "Dane lotu",
     "adsb": "Pobliskie statki powietrzne · ADS-B",
     "close": "Zamknij pobliskie statki powietrzne",
@@ -1088,6 +1111,9 @@
     "saveError": "Nie udało się zapisać nazwy. Spróbuj ponownie.",
     "equipmentUsage": "Liczba lotów: {{count}} · łącznie {{minutes}} min",
     "usageHistory": "Historia użycia podzespołu",
+    "model": "Model",
+    "openFlight": "Otwórz {{name}}",
+    "noEquipmentFlights": "Tego sprzętu nie użyto podczas żadnego lotu.",
     "flight": "Lot",
     "date": "Data",
     "solutionNone": "Brak rozwiązania",

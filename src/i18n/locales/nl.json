@@ -721,6 +721,7 @@
     "viewDetails": "Vluchtdetails bekijken"
   },
   "telemetry": {
+    "batteryCurrent": "Accustroom",
     "height": "Hoogte",
     "vpsHeight": "VPS Hoogte",
     "altitudeGps": "Hoogte (GPS)",
@@ -1002,7 +1003,29 @@
     "copyFailed": "Kopiëren mislukt. Selecteer de tekst en kopieer deze handmatig.",
     "limitHelp": "Dit profiel heeft 10 actieve verbindingen. Trek een gekoppelde agent in voordat u een nieuw token genereert."
   },
+  "flightEvents": {
+    "active": "Accuwaarschuwing geactiveerd · {{warning}}",
+    "cleared": "Accuwaarschuwing opgeheven · {{warning}}",
+    "lowBattery": "Lage acculading",
+    "criticalBattery": "Kritieke acculading",
+    "returnBattery": "Drempel voor terugkeer naar startpunt",
+    "landBattery": "Landingsdrempel",
+    "buttonPressed": "Knop ‘{{button}}’ ingedrukt",
+    "returnButton": "Terug naar startpunt",
+    "shutterButton": "Ontspanknop",
+    "recordButton": "Opnemen",
+    "playbackButton": "Afspelen",
+    "flightMode": "Vliegmodus · {{mode}}",
+    "c1Button": "C1",
+    "c2Button": "C2"
+  },
   "flightDetails": {
+    "gimbal": "Gimbal",
+    "scrollTimeline": "Vluchttijdlijn",
+    "stickAileron": "Rolstick",
+    "stickElevator": "Pitchstick",
+    "stickThrottle": "Gasstick",
+    "stickRudder": "Gierstick",
     "title": "Vluchtgegevens",
     "adsb": "Vliegtuigen in de buurt · ADS-B",
     "close": "Vliegtuigen in de buurt sluiten",
@@ -1090,6 +1113,9 @@
     "saveError": "De naam kon niet worden opgeslagen. Probeer het opnieuw.",
     "equipmentUsage": "{{count}} vluchten · {{minutes}} min totaal",
     "usageHistory": "Gebruiksgeschiedenis van onderdeel",
+    "model": "Model",
+    "openFlight": "{{name}} openen",
+    "noEquipmentFlights": "Deze uitrusting is nog niet tijdens een vlucht gebruikt.",
     "flight": "Vlucht",
     "date": "Datum",
     "solutionNone": "Geen oplossing",

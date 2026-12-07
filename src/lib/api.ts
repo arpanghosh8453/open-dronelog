@@ -178,11 +178,12 @@ export async function getBatteryFullCapacityHistory(
 export async function getFlightData(
   flightId: number,
   maxPoints?: number,
+  signal?: AbortSignal,
 ): Promise<FlightDataResponse> {
   if (isWeb) {
     const params = new URLSearchParams({ flight_id: String(flightId) });
     if (maxPoints != null) params.set('max_points', String(maxPoints));
-    return fetchJson<FlightDataResponse>(`/flight_data?${params}`);
+    return fetchJson<FlightDataResponse>(`/flight_data?${params}`, { signal });
   }
   const invoke = await getTauriInvoke();
   return invoke('get_flight_data', {
@@ -191,13 +192,13 @@ export async function getFlightData(
   }) as Promise<FlightDataResponse>;
 }
 
-export async function getFlightDetailPage(flightId: number, kind: string, options: { slot?: number; offset?: number; limit?: number; startMs?: number; endMs?: number; aircraft?: string; sort?: string } = {}): Promise<import('@/types').DetailPage> {
+export async function getFlightDetailPage(flightId: number, kind: string, options: { slot?: number; offset?: number; limit?: number; startMs?: number; endMs?: number; aircraft?: string; sort?: string; signal?: AbortSignal } = {}): Promise<import('@/types').DetailPage> {
   if (isWeb) {
     const params = new URLSearchParams({ flight_id: String(flightId), kind });
     for (const [key, value] of Object.entries({slot: options.slot, offset: options.offset, limit: options.limit, start_ms: options.startMs, end_ms: options.endMs, aircraft: options.aircraft, sort: options.sort})) {
       if (value !== undefined && value !== '') params.set(key, String(value));
     }
-    return fetchJson(`/flight_detail_page?${params}`);
+    return fetchJson(`/flight_detail_page?${params}`, { signal: options.signal });
   }
   const invoke = await getTauriInvoke();
   return invoke('get_flight_detail_page', { flightId, kind, slot: options.slot ?? null, offset: options.offset ?? 0, limit: options.limit ?? 500, startMs: options.startMs ?? null, endMs: options.endMs ?? null, aircraft: options.aircraft || null, sort: options.sort ?? null }) as Promise<import('@/types').DetailPage>;
@@ -1463,8 +1464,23 @@ export async function getServerInstance(): Promise<string> {
   return fetchJson<string>('/server-instance', { cache: 'no-store' });
 }
 
-export interface EquipmentUsage {total:number;durationSecs:number;rows:{id:number;name:string;startTime:string|null;durationSecs:number|null}[]}
-export async function getEquipmentUsage(serial:string,offset=0):Promise<EquipmentUsage>{
-  if(isWeb) return fetchJson<EquipmentUsage>(`/equipment_usage?${new URLSearchParams({serial,offset:String(offset),limit:'50'})}`);
-  return (await getTauriInvoke())('get_equipment_usage',{serial,offset,limit:50}) as Promise<EquipmentUsage>;
+export interface EquipmentUsage {
+  total: number;
+  durationSecs: number;
+  rows: {
+    id: number;
+    name: string;
+    droneModel: string | null;
+    startTime: string | null;
+    durationSecs: number | null;
+    totalDistance: number | null;
+    tags: FlightTag[];
+  }[];
+}
+
+export async function getEquipmentUsage(serial: string, offset = 0, limit = 50): Promise<EquipmentUsage> {
+  if (isWeb) {
+    return fetchJson<EquipmentUsage>(`/equipment_usage?${new URLSearchParams({ serial, offset: String(offset), limit: String(limit) })}`);
+  }
+  return (await getTauriInvoke())('get_equipment_usage', { serial, offset, limit }) as Promise<EquipmentUsage>;
 }

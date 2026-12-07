@@ -721,6 +721,7 @@
     "viewDetails": "비행 상세 보기"
   },
   "telemetry": {
+    "batteryCurrent": "배터리 전류",
     "height": "높이",
     "vpsHeight": "VPS 높이",
     "altitudeGps": "고도 (GPS)",
@@ -1002,7 +1003,29 @@
     "copyFailed": "복사하지 못했습니다. 텍스트를 선택해 직접 복사하세요.",
     "limitHelp": "이 프로필에는 활성 연결이 10개 있습니다. 다른 토큰을 생성하려면 페어링된 에이전트를 취소하세요."
   },
+  "flightEvents": {
+    "active": "배터리 경고 발생 · {{warning}}",
+    "cleared": "배터리 경고 해제 · {{warning}}",
+    "lowBattery": "배터리 잔량 낮음",
+    "criticalBattery": "배터리 잔량 위험",
+    "returnBattery": "홈 복귀 임계값",
+    "landBattery": "착륙 임계값",
+    "buttonPressed": "‘{{button}}’ 버튼을 눌렀습니다",
+    "returnButton": "홈 복귀",
+    "shutterButton": "셔터",
+    "recordButton": "녹화",
+    "playbackButton": "재생",
+    "flightMode": "비행 모드 · {{mode}}",
+    "c1Button": "C1",
+    "c2Button": "C2"
+  },
   "flightDetails": {
+    "gimbal": "짐벌",
+    "scrollTimeline": "비행 타임라인",
+    "stickAileron": "에일러론 스틱",
+    "stickElevator": "엘리베이터 스틱",
+    "stickThrottle": "스로틀 스틱",
+    "stickRudder": "러더 스틱",
     "title": "비행 데이터",
     "adsb": "주변 항공기 · ADS-B",
     "close": "주변 항공기 닫기",
@@ -1090,6 +1113,9 @@
     "saveError": "이름을 저장할 수 없습니다. 다시 시도하세요.",
     "equipmentUsage": "비행 {{count}}회 · 총 {{minutes}}분",
     "usageHistory": "구성 요소 사용 이력",
+    "model": "모델",
+    "openFlight": "{{name}} 열기",
+    "noEquipmentFlights": "이 장비를 사용한 비행이 없습니다.",
     "flight": "비행",
     "date": "날짜",
     "solutionNone": "해 없음",

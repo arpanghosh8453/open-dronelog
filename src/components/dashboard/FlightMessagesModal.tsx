@@ -1,6 +1,6 @@
 /**
  * Flight Messages Modal
- * Displays all tip/warning messages for a flight in a scrollable list.
+ * Displays flight messages in a scrollable list.
  * Shows clock time (local timezone), flight time offset, and the message with icon.
  */
 
@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FlightMessage } from '@/types';
 import { useFlightStore } from '@/stores/flightStore';
+import { flightEventText } from '@/lib/flightEventText';
 import { ensureAmPmUpperCase } from '@/lib/utils';
 
 interface FlightMessagesModalProps {
@@ -70,7 +71,7 @@ export function FlightMessagesModal({
   const sorted = [...messages].sort((a, b) => a.timestampMs - b.timestampMs);
   const cautionCount = sorted.filter((m) => m.messageType === 'caution').length;
   const warnCount = sorted.filter((m) => m.messageType === 'warn').length;
-  const tipCount = sorted.filter((m) => m.messageType === 'tip').length;
+  const infoCount = sorted.filter((m) => m.messageType === 'tip' || m.messageType === 'info').length;
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col items-center p-4 overflow-y-auto mobile-safe-container">
@@ -129,12 +130,12 @@ export function FlightMessagesModal({
                 {warnCount}
               </span>
             )}
-            {tipCount > 0 && (
+            {infoCount > 0 && (
               <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/30">
                 <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
-                {tipCount}
+                {infoCount}
               </span>
             )}
           </div>
@@ -175,6 +176,7 @@ export function FlightMessagesModal({
             sorted.map((msg, idx) => {
               const isCaution = msg.messageType === 'caution';
               const isWarn = msg.messageType === 'warn';
+              const eventText = flightEventText(msg, t);
               return (
                 <div
                   key={idx}
@@ -240,7 +242,8 @@ export function FlightMessagesModal({
                       className={`text-sm leading-snug break-words min-w-0 msg-text ${isCaution ? 'text-red-200 msg-text-caution' : isWarn ? 'text-amber-200 msg-text-warn' : 'text-blue-200 msg-text-tip'
                         }`}
                     >
-                      {msg.message}{msg.source && <span className="block text-xs text-gray-400 mt-1">{msg.source}{msg.code ? ` · ${msg.code}` : ''}</span>}
+                      {eventText ?? msg.message}
+                      {eventText === undefined && msg.source && <span className="block text-xs text-gray-400 mt-1">{msg.source}{msg.code ? ` · ${msg.code}` : ''}</span>}
                     </span>
                   </div>
                 </div>

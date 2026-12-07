@@ -721,6 +721,7 @@
     "viewDetails": "Voir les détails du vol"
   },
   "telemetry": {
+    "batteryCurrent": "Courant de la batterie",
     "height": "Hauteur",
     "vpsHeight": "Hauteur VPS",
     "altitudeGps": "Altitude (GPS)",
@@ -1003,7 +1004,29 @@
     "copyFailed": "Copie impossible. Sélectionnez le texte et copiez-le manuellement.",
     "limitHelp": "Ce profil a 10 connexions actives. Révoquez un agent associé avant de générer un autre jeton."
   },
+  "flightEvents": {
+    "active": "Alerte de batterie déclenchée · {{warning}}",
+    "cleared": "Alerte de batterie levée · {{warning}}",
+    "lowBattery": "Batterie faible",
+    "criticalBattery": "Batterie à un niveau critique",
+    "returnBattery": "Seuil de retour au point de départ",
+    "landBattery": "Seuil d’atterrissage",
+    "buttonPressed": "Appui sur le bouton « {{button}} »",
+    "returnButton": "Retour au point de départ",
+    "shutterButton": "Déclencheur photo",
+    "recordButton": "Enregistrement vidéo",
+    "playbackButton": "Lecture",
+    "flightMode": "Mode de vol · {{mode}}",
+    "c1Button": "C1",
+    "c2Button": "C2"
+  },
   "flightDetails": {
+    "gimbal": "Nacelle",
+    "scrollTimeline": "Chronologie du vol",
+    "stickAileron": "Commande de roulis",
+    "stickElevator": "Commande de tangage",
+    "stickThrottle": "Commande des gaz",
+    "stickRudder": "Commande de lacet",
     "title": "Données de vol",
     "adsb": "Aéronefs à proximité · ADS-B",
     "close": "Fermer les aéronefs à proximité",
@@ -1091,6 +1114,9 @@
     "saveError": "Impossible d’enregistrer le nom. Réessayez.",
     "equipmentUsage": "{{count}} vols · {{minutes}} min au total",
     "usageHistory": "Historique d’utilisation du composant",
+    "model": "Modèle",
+    "openFlight": "Ouvrir {{name}}",
+    "noEquipmentFlights": "Aucun vol n’a utilisé cet équipement.",
     "flight": "Vol",
     "date": "Date",
     "solutionNone": "Aucune solution",

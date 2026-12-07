@@ -1537,9 +1537,9 @@ checksum = "69dde51e8fef5e12c1d65e0929b03d66e4c0c18282bc30ed2ca050ad6f44dd82"
 
 [[package]]
 name = "dji-log-parser"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09cd9705d4fcabaf06ae4df7888c154803bf27f8d448d2f76d666f6943ced186"
+checksum = "1d8eed0746b5fcdbaebacd7907b80f7442d8539c84715fefd2a3879ae9845850"
 dependencies = [
  "aes",
  "base64 0.23.1",

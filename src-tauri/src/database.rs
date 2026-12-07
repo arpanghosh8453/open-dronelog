@@ -455,7 +455,7 @@ impl Database {
             CREATE TABLE IF NOT EXISTS flight_messages (
                 flight_id       BIGINT NOT NULL,
                 timestamp_ms    BIGINT NOT NULL,
-                message_type    VARCHAR NOT NULL,        -- 'tip', 'warn', or 'caution'
+                message_type    VARCHAR NOT NULL,        -- 'info', 'tip', 'warn', or 'caution'
                 message         VARCHAR NOT NULL,
                 PRIMARY KEY (flight_id, timestamp_ms, message_type, message)
             );
@@ -1491,8 +1491,9 @@ impl Database {
     ) -> Result<Vec<TelemetryRecord>, DatabaseError> {
         let conn = self.conn.lock().unwrap();
 
-        // None = return all raw data (for export); Some(n) = downsample for display
-        if max_points.is_none() {
+        // None or zero requests raw telemetry. The flight-data API includes
+        // the extended sample payload for exports (None), but omits it for zero.
+        if max_points.is_none_or(|count| count == 0) {
             log::debug!(
                 "Returning all raw telemetry points for flight {} (export mode)",
                 flight_id
@@ -1501,15 +1502,6 @@ impl Database {
         }
 
         let max_points = max_points.unwrap();
-
-        // Guard against invalid API input that would cause divide-by-zero in downsampling.
-        if max_points == 0 {
-            log::warn!(
-                "max_points=0 for flight {}, returning raw telemetry instead",
-                flight_id
-            );
-            return self.query_raw_telemetry(&conn, flight_id);
-        }
 
         // Use known count or fall back to a COUNT query
         let point_count = match known_point_count {
@@ -1618,7 +1610,8 @@ impl Database {
                 is_photo,
                 is_video,
                 battery_full_capacity,
-                battery_remained_capacity
+                battery_remained_capacity,
+                battery_current
             FROM telemetry
             WHERE flight_id = ?
             ORDER BY timestamp_ms ASC
@@ -1664,7 +1657,7 @@ impl Database {
                     rc_rudder: row.get(28)?,
                     is_photo: row.get(29)?,
                     is_video: row.get(30)?,
-                    battery_current: None,
+                    battery_current: row.get(33)?,
                     battery_full_capacity: row.get(31)?,
                     battery_remained_capacity: row.get(32)?,
                 })
@@ -1740,7 +1733,8 @@ impl Database {
                     BOOL_OR(is_photo) AS is_photo,
                     BOOL_OR(is_video) AS is_video,
                     AVG(battery_full_capacity) AS battery_full_capacity,
-                    AVG(battery_remained_capacity) AS battery_remained_capacity
+                    AVG(battery_remained_capacity) AS battery_remained_capacity,
+                    AVG(battery_current) AS battery_current
                 FROM telemetry
                 WHERE flight_id = ?
                 GROUP BY bucket_ts
@@ -1789,7 +1783,7 @@ impl Database {
                     rc_rudder: row.get(28)?,
                     is_photo: row.get(29)?,
                     is_video: row.get(30)?,
-                    battery_current: None,
+                    battery_current: row.get(33)?,
                     battery_full_capacity: row.get(31)?,
                     battery_remained_capacity: row.get(32)?,
                 })

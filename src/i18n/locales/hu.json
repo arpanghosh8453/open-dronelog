@@ -724,6 +724,7 @@
     "viewDetails": "Repülési részletek megtekintése"
   },
   "telemetry": {
+    "batteryCurrent": "Akkumulátoráram",
     "height": "Magasság",
     "vpsHeight": "VPS Magasság",
     "altitudeGps": "Magasság (GPS)",
@@ -1005,7 +1006,29 @@
     "copyFailed": "A másolás sikertelen. Jelölje ki és másolja le kézzel a szöveget.",
     "limitHelp": "Ehhez a profilhoz 10 aktív kapcsolat tartozik. Új token létrehozása előtt vonja vissza egy párosított ügynök hozzáférését."
   },
+  "flightEvents": {
+    "active": "Akkumulátorriasztás aktiválva · {{warning}}",
+    "cleared": "Akkumulátorriasztás megszűnt · {{warning}}",
+    "lowBattery": "Alacsony töltöttség",
+    "criticalBattery": "Kritikus töltöttség",
+    "returnBattery": "Hazatérési küszöb",
+    "landBattery": "Leszállási küszöb",
+    "buttonPressed": "„{{button}}” gomb megnyomva",
+    "returnButton": "Hazatérés",
+    "shutterButton": "Fotókioldó",
+    "recordButton": "Videofelvétel",
+    "playbackButton": "Lejátszás",
+    "flightMode": "Repülési mód · {{mode}}",
+    "c1Button": "C1",
+    "c2Button": "C2"
+  },
   "flightDetails": {
+    "gimbal": "Gimbal",
+    "scrollTimeline": "Repülési idővonal",
+    "stickAileron": "Dőlésvezérlő kar",
+    "stickElevator": "Bólintásvezérlő kar",
+    "stickThrottle": "Gázkar",
+    "stickRudder": "Fordulásvezérlő kar",
     "title": "Repülési adatok",
     "adsb": "Közeli légi járművek · ADS-B",
     "close": "Közeli légi járművek bezárása",
@@ -1093,6 +1116,9 @@
     "saveError": "A név nem menthető. Próbálja újra.",
     "equipmentUsage": "{{count}} repülés · összesen {{minutes}} perc",
     "usageHistory": "Alkatrész használati előzményei",
+    "model": "Modell",
+    "openFlight": "{{name}} megnyitása",
+    "noEquipmentFlights": "Ezt a felszerelést egyetlen repülésen sem használták.",
     "flight": "Repülés",
     "date": "Dátum",
     "solutionNone": "Nincs pozíciómegoldás",

@@ -721,6 +721,7 @@
     "viewDetails": "Ver detalles del vuelo"
   },
   "telemetry": {
+    "batteryCurrent": "Corriente de la batería",
     "height": "Altura",
     "vpsHeight": "Altura VPS",
     "altitudeGps": "Altitud (GPS)",
@@ -1003,7 +1004,29 @@
     "copyFailed": "No se pudo copiar. Selecciona el texto y cópialo manualmente.",
     "limitHelp": "Este perfil tiene 10 conexiones activas. Revoca un agente vinculado antes de generar otro token."
   },
+  "flightEvents": {
+    "active": "Aviso de batería activado · {{warning}}",
+    "cleared": "Aviso de batería desactivado · {{warning}}",
+    "lowBattery": "Batería baja",
+    "criticalBattery": "Batería en nivel crítico",
+    "returnBattery": "Umbral de regreso al punto de origen",
+    "landBattery": "Umbral de aterrizaje",
+    "buttonPressed": "Se pulsó el botón «{{button}}»",
+    "returnButton": "Regreso al punto de origen",
+    "shutterButton": "Disparador",
+    "recordButton": "Grabación",
+    "playbackButton": "Reproducción",
+    "flightMode": "Modo de vuelo · {{mode}}",
+    "c1Button": "C1",
+    "c2Button": "C2"
+  },
   "flightDetails": {
+    "gimbal": "Estabilizador",
+    "scrollTimeline": "Cronología del vuelo",
+    "stickAileron": "Palanca de alabeo",
+    "stickElevator": "Palanca de cabeceo",
+    "stickThrottle": "Palanca de aceleración",
+    "stickRudder": "Palanca de guiñada",
     "title": "Datos de vuelo",
     "adsb": "Aeronaves cercanas · ADS-B",
     "close": "Cerrar aeronaves cercanas",
@@ -1091,6 +1114,9 @@
     "saveError": "No se pudo guardar el nombre. Inténtalo de nuevo.",
     "equipmentUsage": "{{count}} vuelos · {{minutes}} min en total",
     "usageHistory": "Historial de uso del componente",
+    "model": "Modelo",
+    "openFlight": "Abrir {{name}}",
+    "noEquipmentFlights": "Ningún vuelo usó este equipo.",
     "flight": "Vuelo",
     "date": "Fecha",
     "solutionNone": "Sin solución",

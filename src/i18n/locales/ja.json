@@ -721,6 +721,7 @@
     "viewDetails": "フライト詳細を表示"
   },
   "telemetry": {
+    "batteryCurrent": "バッテリー電流",
     "height": "高度",
     "vpsHeight": "VPS 高度",
     "altitudeGps": "高度 (GPS)",
@@ -1002,7 +1003,29 @@
     "copyFailed": "コピーできませんでした。テキストを選択して手動でコピーしてください。",
     "limitHelp": "このプロファイルには有効な接続が10件あります。別のトークンを生成するには、ペアリング済みエージェントを取り消してください。"
   },
+  "flightEvents": {
+    "active": "バッテリー警告が発生 · {{warning}}",
+    "cleared": "バッテリー警告が解除 · {{warning}}",
+    "lowBattery": "バッテリー残量低下",
+    "criticalBattery": "バッテリー残量が危険レベル",
+    "returnBattery": "ホーム帰還のしきい値",
+    "landBattery": "着陸のしきい値",
+    "buttonPressed": "「{{button}}」ボタンが押されました",
+    "returnButton": "ホーム帰還",
+    "shutterButton": "シャッター",
+    "recordButton": "録画",
+    "playbackButton": "再生",
+    "flightMode": "飛行モード · {{mode}}",
+    "c1Button": "C1",
+    "c2Button": "C2"
+  },
   "flightDetails": {
+    "gimbal": "ジンバル",
+    "scrollTimeline": "飛行タイムライン",
+    "stickAileron": "エルロンスティック",
+    "stickElevator": "エレベータースティック",
+    "stickThrottle": "スロットルスティック",
+    "stickRudder": "ラダースティック",
     "title": "飛行データ",
     "adsb": "周辺の航空機 · ADS-B",
     "close": "周辺の航空機を閉じる",
@@ -1090,6 +1113,9 @@
     "saveError": "名前を保存できませんでした。もう一度お試しください。",
     "equipmentUsage": "{{count}}回の飛行 · 合計{{minutes}}分",
     "usageHistory": "構成機器の使用履歴",
+    "model": "モデル",
+    "openFlight": "{{name}}を開く",
+    "noEquipmentFlights": "この機材を使用した飛行はありません。",
     "flight": "飛行",
     "date": "日付",
     "solutionNone": "測位解なし",

@@ -17,6 +17,7 @@ import { useFlightStore } from '@/stores/flightStore';
 import { Select } from '@/components/ui/Select';
 import type { TelemetryData, FlightMessage } from '@/types';
 import { useTranslation } from 'react-i18next';
+import { flightEventText } from '@/lib/flightEventText';
 import { type MapType, MAP_TYPE_OPTIONS, getMapStyle } from '@/lib/mapStyles';
 
 interface FlightMapProps {
@@ -2101,7 +2102,7 @@ export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, tel
             <span className={`text-sm font-medium ${activeMessage.messageType === 'caution' ? 'text-red-100'
               : activeMessage.messageType === 'warn' ? 'text-amber-100' : 'text-blue-100'
               }`}>
-              {activeMessage.message}
+              {flightEventText(activeMessage, t) ?? activeMessage.message}
             </span>
           </div>
         </div>

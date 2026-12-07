@@ -721,6 +721,7 @@
     "viewDetails": "查看飞行详情"
   },
   "telemetry": {
+    "batteryCurrent": "电池电流",
     "height": "高度",
     "vpsHeight": "VPS 高度",
     "altitudeGps": "高度 (GPS)",
@@ -1002,7 +1003,29 @@
     "copyFailed": "无法复制。请选择文本并手动复制。",
     "limitHelp": "此配置文件已有 10 个有效连接。请先撤销一个已配对的代理，再生成新的令牌。"
   },
+  "flightEvents": {
+    "active": "电池警告已触发 · {{warning}}",
+    "cleared": "电池警告已解除 · {{warning}}",
+    "lowBattery": "低电量",
+    "criticalBattery": "严重低电量",
+    "returnBattery": "返航电量阈值",
+    "landBattery": "降落电量阈值",
+    "buttonPressed": "已按下「{{button}}」按钮",
+    "returnButton": "返航",
+    "shutterButton": "快门",
+    "recordButton": "录像",
+    "playbackButton": "回放",
+    "flightMode": "飞行模式 · {{mode}}",
+    "c1Button": "C1",
+    "c2Button": "C2"
+  },
   "flightDetails": {
+    "gimbal": "云台",
+    "scrollTimeline": "飞行时间轴",
+    "stickAileron": "横滚摇杆",
+    "stickElevator": "俯仰摇杆",
+    "stickThrottle": "油门摇杆",
+    "stickRudder": "偏航摇杆",
     "title": "飞行数据",
     "adsb": "附近航空器 · ADS-B",
     "close": "关闭附近航空器",
@@ -1090,6 +1113,9 @@
     "saveError": "无法保存名称，请重试。",
     "equipmentUsage": "{{count}}次飞行 · 共{{minutes}}分钟",
     "usageHistory": "部件使用历史",
+    "model": "型号",
+    "openFlight": "打开{{name}}",
+    "noEquipmentFlights": "没有使用此设备的飞行记录。",
     "flight": "飞行",
     "date": "日期",
     "solutionNone": "无解",

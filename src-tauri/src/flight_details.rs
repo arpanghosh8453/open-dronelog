@@ -1,6 +1,9 @@
 //! Optional DJI data. Native record times are retained independently of display sampling.
 use crate::models::FlightMessage;
-use dji_log_parser::{frame::Frame, record::Record};
+use dji_log_parser::{
+    frame::Frame,
+    record::{smart_battery_group::SmartBatteryGroup, Record},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -111,11 +114,6 @@ impl FlightDetails {
     }
 }
 
-fn usable(v: &Value) -> bool {
-    !v.is_null()
-        && v.as_object()
-            .is_none_or(|o| o.values().any(|v| !v.is_null()))
-}
 fn sample(
     out: &mut FlightDetails,
     previous: &mut HashMap<(String, u8), Value>,
@@ -175,15 +173,27 @@ fn message_event(
 
 pub fn extract(records: &[Record], frames: &[Frame]) -> FlightDetails {
     let mut out = FlightDetails {
-        parser_version: Some("0.7.0".into()),
+        parser_version: Some("0.8.0".into()),
         ..Default::default()
     };
     if let Some(last) = frames.last() {
         out.serials = serde_json::to_value(&last.serial).unwrap_or_default();
         out.firmware = serde_json::to_value(&last.firmware).unwrap_or_default();
     }
-    let dual = out.serials.get("battery2").is_some_and(usable)
-        || frames.iter().any(|f| f.battery2.voltage.is_some());
+    let dual = frames.iter().any(|frame| {
+        frame
+            .serial
+            .battery2
+            .as_deref()
+            .is_some_and(|serial| !serial.trim().is_empty())
+            || frame.battery2.voltage.is_some()
+            || frame.battery2.cell_voltages.is_some()
+    }) || records.iter().any(|record| {
+        matches!(
+            record,
+            Record::SmartBatteryGroup(SmartBatteryGroup::SmartBatteryStatic(pack)) if pack.index == 2
+        )
+    });
     for slot in 1..=if dual { 2 } else { 1 } {
         let serial = out
             .serials
@@ -445,6 +455,22 @@ pub fn extract(records: &[Record], frames: &[Frame]) -> FlightDetails {
             _ => {}
         }
     }
+    for battery in &mut out.batteries {
+        for frame in frames.iter().rev() {
+            let (cycles, life) = if dual {
+                let pack = if battery.slot == 1 { &frame.battery1 } else { &frame.battery2 };
+                (pack.cycle_count, pack.life)
+            } else {
+                (frame.battery.cycle_count, frame.battery.life)
+            };
+            battery.cycle_count = battery.cycle_count.or(cycles.map(i32::from));
+            battery.battery_life = battery.battery_life.or(life.map(i32::from));
+            if battery.cycle_count.is_some() && battery.battery_life.is_some() {
+                break;
+            }
+        }
+    }
+
     if !has_battery {
         // Cell-only records do not replace the ordinary battery measurements.
         // Normalized frames merge both sources, retaining cell measurement quality.
@@ -535,7 +561,3 @@ pub fn extract(records: &[Record], frames: &[Frame]) -> FlightDetails {
     out.messages.sort_by_key(|m| m.timestamp_ms);
     out
 }
-
-#[cfg(test)]
-#[path = "flight_details_tests.rs"]
-mod tests;

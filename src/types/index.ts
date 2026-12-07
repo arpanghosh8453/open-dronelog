@@ -88,7 +88,7 @@ export interface TelemetryData {
   isVideo?: (boolean | null)[];
   /** Flight mode (e.g., "GPS", "ATTI", "Sport") */
   flightMode?: (string | null)[];
-  /** Battery current draw in mA */
+  /** Battery current draw in A */
   batteryCurrent?: (number | null)[];
   /** Battery design / full charge capacity in mAh */
   batteryFullCapacity?: (number | null)[];
@@ -96,12 +96,12 @@ export interface TelemetryData {
   batteryRemainedCapacity?: (number | null)[];
 }
 
-/** App tip/warning/caution message from DJI flight log */
+/** Message or informational event from a flight log */
 export interface FlightMessage {
   source?: string | null;
   code?: string | null;
   timestampMs: number;
-  messageType: 'tip' | 'warn' | 'caution';
+  messageType: 'info' | 'tip' | 'warn' | 'caution';
   message: string;
 }
 

@@ -106,7 +106,7 @@ fn extract_component_serials(records: &[Record]) -> ComponentSerials {
             }
             // Extract battery life from SmartBatteryStatic
             let battery_life_val = sbs.battery_life as i32;
-            if battery_life_val > 0 {
+            if (1..=100).contains(&battery_life_val) {
                 log::debug!("SmartBatteryStatic: battery_life={}", battery_life_val);
                 result.battery_life = Some(
                     result
@@ -448,7 +448,8 @@ impl<'a> LogParser<'a> {
 
         // Extract telemetry points
         let details_total_time_secs = parser.details.total_time as f64;
-        let points = self.extract_telemetry(&frames, details_total_time_secs);
+        let dual_battery = component_serials.details.batteries.len() > 1;
+        let points = self.extract_telemetry(&frames, details_total_time_secs, dual_battery);
         log::info!(
             "Extracted {} valid telemetry points from {} frames ({} skipped)",
             points.len(),
@@ -458,6 +459,7 @@ impl<'a> LogParser<'a> {
 
         // Extract app messages (tips and warnings)
         let mut messages = self.extract_messages(&frames, details_total_time_secs);
+        messages.extend(telemetry_info_messages(&frames));
         messages.extend(component_serials.details.messages.clone());
         messages.sort_by_key(|m| m.timestamp_ms);
         messages.dedup_by(|a, b| a.timestamp_ms == b.timestamp_ms && a.message == b.message);
@@ -1203,33 +1205,7 @@ impl<'a> LogParser<'a> {
                     let records = parser_ref.records(keychains)?;
                     let mut comp_serials = extract_component_serials(&records);
 
-                    // Version 0.7 validates shifted/implausible battery records itself;
-                    // retain valid Mini 2 static information and measured cell voltages.
-                    // Camera records arrive less often than OSD ticks. Preserve their latest
-                    // state across frames, including photo state which the library resets.
-                    let mut persistent_camera_states = Vec::new();
-                    let mut current_is_photo = false;
-                    let mut current_is_video = false;
-                    let mut osd_count = 0;
-
-                    for record in &records {
-                        match record {
-                            dji_log_parser::record::Record::Camera(camera) => {
-                                current_is_photo = camera.is_shooting_single_photo;
-                                current_is_video = camera.is_recording;
-                            }
-                            dji_log_parser::record::Record::OSD(_) => {
-                                if osd_count > 0 {
-                                    persistent_camera_states
-                                        .push((current_is_photo, current_is_video));
-                                }
-                                osd_count += 1;
-                            }
-                            _ => {}
-                        }
-                    }
-
-                    let mut frames = records_to_frames(&records, parser_ref.details.clone());
+                    let frames = records_to_frames(&records, parser_ref.details.clone());
 
                     comp_serials.details = crate::flight_details::extract(&records, &frames);
                     if let Some(b) = comp_serials.details.batteries.first() {
@@ -1251,14 +1227,6 @@ impl<'a> LogParser<'a> {
                     }
                     if let Some(sn) = comp_serials.details.serials["remoteController"].as_str() {
                         comp_serials.rc = Some(sn.to_uppercase());
-                    }
-
-                    // Override the artificially false values injected by the library with our persistent trackers
-                    for (frame, &(is_photo, is_video)) in
-                        frames.iter_mut().zip(persistent_camera_states.iter())
-                    {
-                        frame.camera.is_photo = is_photo;
-                        frame.camera.is_video = is_video;
                     }
 
                     Ok((frames, comp_serials))
@@ -1289,6 +1257,7 @@ impl<'a> LogParser<'a> {
         &self,
         frames: &[Frame],
         details_total_time_secs: f64,
+        dual_battery: bool,
     ) -> Vec<TelemetryPoint> {
         let mut points = Vec::with_capacity(frames.len());
         let mut home_gps: Option<(f64, f64)> = None;
@@ -1321,10 +1290,6 @@ impl<'a> LogParser<'a> {
         let mut prev_selected_idx: Option<usize> = None;
 
         let mut prev_is_photo = false;
-        let dual_battery = frames
-            .iter()
-            .any(|f| f.serial.battery2.is_some() || f.battery2.voltage.is_some());
-
         for tick_idx in 0..frames.len() {
             let current_timestamp_ms = (tick_idx as i64) * fallback_interval_ms;
 
@@ -1351,6 +1316,7 @@ impl<'a> LogParser<'a> {
             };
             let frame = &frames[selected_idx];
             let osd = &frame.osd;
+            // The DJI parser decodes a single attitude stream, even with two gimbal serials.
             let gimbal = &frame.gimbal;
             let battery = &frame.battery;
             let rc = &frame.rc;
@@ -2110,7 +2076,7 @@ impl<'a> LogParser<'a> {
 
     /// Extract flight start time
     fn extract_start_time(&self, parser: &DJILog) -> Option<DateTime<Utc>> {
-        Some(parser.details.start_time)
+        (!parser.is_truncated).then_some(parser.details.start_time)
     }
 
     /// Extract flight end time
@@ -2119,6 +2085,90 @@ impl<'a> LogParser<'a> {
         let duration_ms = (parser.details.total_time * 1000.0) as i64;
         Some(start + chrono::Duration::milliseconds(duration_ms))
     }
+}
+
+/// Changes recorded by the aircraft or controller, with the parser's elapsed time.
+fn telemetry_info_messages(frames: &[Frame]) -> Vec<FlightMessage> {
+    let mut messages = Vec::new();
+    let mut previous_battery = [false; 4];
+    let mut previous_buttons = [false; 6];
+    let mut previous_mode = None;
+    let battery_labels = [
+        ("lowBattery", "Low battery warning"),
+        ("criticalBattery", "Critical battery warning"),
+        ("returnBattery", "Return-to-home battery threshold"),
+        ("landBattery", "Landing battery threshold"),
+    ];
+    let button_labels = [
+        ("returnButton", "Return-to-home"),
+        ("shutterButton", "Shutter"),
+        ("recordButton", "Record"),
+        ("playbackButton", "Playback"),
+        ("c1Button", "C1"),
+        ("c2Button", "C2"),
+    ];
+
+    for frame in frames {
+        let timestamp_ms = (frame.custom.time * 1000.0).round() as i64;
+        let mut record = |source: &str, code: String, message| {
+            messages.push(FlightMessage {
+                timestamp_ms,
+                message_type: "info".into(),
+                message,
+                source: Some(source.into()),
+                code: Some(code),
+            });
+        };
+
+        let battery = &frame.battery;
+        if battery.status.is_some() {
+            let states = [
+                battery.is_low_warning,
+                battery.is_serious_low_warning,
+                battery.is_go_home_battery_reached,
+                battery.is_land_battery_reached,
+            ];
+            for ((previous, active), (key, label)) in
+                previous_battery.iter_mut().zip(states).zip(battery_labels)
+            {
+                if *previous != active {
+                    let state = if active { "active" } else { "cleared" };
+                    record("SmartBattery", format!("{key}:{state}"), format!("{label} {state}"));
+                    *previous = active;
+                }
+            }
+        }
+
+        let rc = &frame.rc;
+        let buttons = [
+            rc.return_button,
+            rc.shutter_button,
+            rc.record_button,
+            rc.playback_button,
+            rc.c1_button,
+            rc.c2_button,
+        ];
+        for ((previous, pressed), (key, label)) in
+            previous_buttons.iter_mut().zip(buttons).zip(button_labels)
+        {
+            if let Some(pressed) = pressed {
+                if pressed && !*previous {
+                    record("RC", key.into(), format!("{label} button pressed"));
+                }
+                *previous = pressed;
+            }
+        }
+
+        if let Some(mode) = frame.osd.flyc_state {
+            if previous_mode != Some(mode) {
+                let mode_label = format!("{mode:?}");
+                record("OSD", format!("flightMode:{mode_label}"), format!("Flight mode: {mode_label}"));
+                previous_mode = Some(mode);
+            }
+        }
+    }
+
+    messages
 }
 
 #[derive(Debug)]
