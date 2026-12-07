@@ -2481,8 +2481,18 @@ async fn delete_profile_endpoint(
     if profile_auth::profile_is_protected(&state.data_dir, &profile) {
         match &params.password {
             Some(pw) => {
-                profile_auth::verify_profile_password(&state.data_dir, &profile, pw)
-                    .map_err(|e| err_response(StatusCode::UNAUTHORIZED, e))?;
+                if state.sessions.is_locked_out(&profile) {
+                    return Err(err_response(
+                        StatusCode::TOO_MANY_REQUESTS,
+                        "Too many failed attempts, please wait 60 seconds",
+                    ));
+                }
+                profile_auth::verify_profile_password(&state.data_dir, &profile, pw).map_err(
+                    |e| {
+                        state.sessions.record_failure(&profile);
+                        err_response(StatusCode::UNAUTHORIZED, e)
+                    },
+                )?;
             }
             None => {
                 return Err(err_response(
@@ -2567,8 +2577,20 @@ async fn set_profile_password(
         None
     };
 
+    if !authenticated && state.sessions.is_locked_out(&profile) {
+        return Err(err_response(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many failed attempts, please wait 60 seconds",
+        ));
+    }
+
     profile_auth::set_password(&state.data_dir, &profile, &payload.new_password, cur_pw)
-        .map_err(|e| err_response(StatusCode::UNAUTHORIZED, e))?;
+        .map_err(|e| {
+            if !authenticated && cur_pw.is_some() {
+                state.sessions.record_failure(&profile);
+            }
+            err_response(StatusCode::UNAUTHORIZED, e)
+        })?;
 
     // Revoke existing sessions so the user must re-authenticate with the new password
     state.sessions.revoke_profile(&profile);
@@ -2591,8 +2613,18 @@ async fn remove_profile_password(
 ) -> Result<Json<bool>, (StatusCode, Json<ErrorResponse>)> {
     let profile = payload.profile.trim().to_string();
 
+    if state.sessions.is_locked_out(&profile) {
+        return Err(err_response(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many failed attempts, please wait 60 seconds",
+        ));
+    }
+
     profile_auth::remove_password(&state.data_dir, &profile, &payload.current_password)
-        .map_err(|e| err_response(StatusCode::UNAUTHORIZED, e))?;
+        .map_err(|e| {
+            state.sessions.record_failure(&profile);
+            err_response(StatusCode::UNAUTHORIZED, e)
+        })?;
 
     // Revoke sessions — profile is now unprotected, no session needed
     state.sessions.revoke_profile(&profile);
