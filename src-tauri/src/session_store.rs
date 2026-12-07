@@ -17,11 +17,11 @@ use std::time::{Duration, Instant};
 
 use rand::Rng;
 
+use crate::profile_lockout::{PasswordAttemptError, ProfileLockout};
+
 // ────────────────────────────── Constants ──────────────────────────────
 
 const DEFAULT_SESSION_TTL_HOURS: u64 = 24;
-const MAX_FAILURES: u32 = 5;
-const LOCKOUT_DURATION: Duration = Duration::from_secs(60);
 
 /// Read `SESSION_TTL_HOURS` from the environment (once) and return the
 /// configured TTL.  Falls back to 24 h when the var is absent or invalid.
@@ -45,25 +45,20 @@ struct Session {
     created: Instant,
 }
 
-struct FailureRecord {
-    count: u32,
-    last_attempt: Instant,
-}
-
 // ────────────────────────────── Store ─────────────────────────────────
 
 pub struct SessionStore {
     /// token → session
     sessions: RwLock<HashMap<String, Session>>,
     /// profile → failure record
-    failures: RwLock<HashMap<String, FailureRecord>>,
+    failures: ProfileLockout,
 }
 
 impl SessionStore {
     pub fn new() -> Self {
         Self {
             sessions: RwLock::new(HashMap::new()),
-            failures: RwLock::new(HashMap::new()),
+            failures: ProfileLockout::default(),
         }
     }
 
@@ -81,7 +76,7 @@ impl SessionStore {
             .unwrap()
             .insert(token.clone(), session);
         // Clear failure count on successful login
-        self.failures.write().unwrap().remove(profile);
+        self.failures.clear(profile);
         token
     }
 
@@ -118,32 +113,24 @@ impl SessionStore {
 
     // ── Lockout ──
 
+    /// Atomically enforce the failure limit around password verification.
+    pub fn password_attempt<T>(
+        &self,
+        profile: &str,
+        verify: impl FnOnce() -> Result<T, String>,
+    ) -> Result<T, PasswordAttemptError> {
+        self.failures.verify(profile, verify)
+    }
+
     /// Record a failed password attempt.  Returns `true` if the profile
     /// is now locked out.
     pub fn record_failure(&self, profile: &str) -> bool {
-        let mut failures = self.failures.write().unwrap();
-        let rec = failures
-            .entry(profile.to_string())
-            .or_insert(FailureRecord {
-                count: 0,
-                last_attempt: Instant::now(),
-            });
-        // If the lockout window has passed, reset the counter
-        if rec.last_attempt.elapsed() > LOCKOUT_DURATION {
-            rec.count = 0;
-        }
-        rec.count += 1;
-        rec.last_attempt = Instant::now();
-        rec.count >= MAX_FAILURES
+        self.failures.record_failure(profile)
     }
 
     /// Check whether a profile is currently locked out.
     pub fn is_locked_out(&self, profile: &str) -> bool {
-        let failures = self.failures.read().unwrap();
-        match failures.get(profile) {
-            Some(rec) if rec.count >= MAX_FAILURES => rec.last_attempt.elapsed() < LOCKOUT_DURATION,
-            _ => false,
-        }
+        self.failures.is_locked_out(profile)
     }
 }
 
@@ -175,4 +162,24 @@ fn base64_url_encode(data: &[u8]) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_lockout_is_cleared_by_successful_login() {
+        let sessions = SessionStore::new();
+        for _ in 0..5 {
+            sessions.record_failure("pilot");
+        }
+        assert!(sessions.is_locked_out("pilot"));
+        assert!(!sessions.is_locked_out("other"));
+        let token = sessions.create_session("pilot");
+        assert!(!sessions.is_locked_out("pilot"));
+        assert_eq!(sessions.validate(&token).as_deref(), Some("pilot"));
+        sessions.revoke_profile("pilot");
+        assert!(sessions.validate(&token).is_none());
+    }
 }

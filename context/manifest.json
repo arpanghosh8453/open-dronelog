@@ -3,7 +3,7 @@
   "sourceFingerprints": {
     "packageJson": "3393ca179651f443420e3c320575a8b1d640f19a9b834eb32a382fcda0437541",
     "cargoToml": "d9ed8127084bdf4184b2b0205a209f73a8dfdb48176b9af496b07fdce70ab962",
-    "serverRs": "1da19b9f7413610a9f2a79fbd8c5b80153c99e22330b5c54c63fb4322fe70d3a",
+    "serverRs": "c24e1a4b7fb8a96965fa8b0eee2c796dd671159c8ca5b03238084b504a4e4413",
     "apiTs": "673041983db83b405a830aae85cc682cdc30786d85008a6f82a3c5a08f0cced8",
     "databaseRs": "a0368c05eb12e3de5614093329be4f424a6c79bca045d81faaa8b722aeea0c15",
     "readmeEnvVars": "134de6a159c92e98a45fce58b0e9f60fed0379e67bd37475c61075c51cfec73c",

@@ -14,6 +14,7 @@ use crate::models::{
 };
 use crate::parser::LogParser;
 use crate::profile_auth;
+use crate::profile_lockout::ProfileLockout;
 
 fn chat_profile(state: &AppState, profile: &str) -> Result<Arc<Database>, String> {
     let db = state.db_authenticated()?;
@@ -110,6 +111,7 @@ pub struct AppState {
     pub data_dir: PathBuf,
     /// When true, data commands are blocked until the user authenticates.
     locked: RwLock<bool>,
+    password_lockout: ProfileLockout,
 }
 
 #[derive(Serialize, Clone)]
@@ -129,6 +131,13 @@ fn emit_backup_progress(app: &AppHandle, operation: &str, percent: u8, stage: &s
 }
 
 impl AppState {
+    /// All native password checks share one failure budget for each profile.
+    fn verify_profile_password(&self, profile: &str, password: &str) -> Result<(), String> {
+        self.password_lockout.attempt(profile, || {
+            profile_auth::verify_profile_password(&self.data_dir, profile, password)
+        })
+    }
+
     /// Get a reference-counted handle to the current database (unchecked — for internal/close-hook use).
     pub fn db(&self) -> Arc<Database> {
         self.active_db.read().unwrap().clone()
@@ -1575,7 +1584,7 @@ pub async fn unlock_profile(password: String, state: State<'_, AppState>) -> Res
         state.unlock();
         return Ok(true);
     }
-    profile_auth::verify_profile_password(&state.data_dir, &profile, &password)?;
+    state.verify_profile_password(&profile, &password)?;
     state.unlock();
     log::info!("Profile '{}' unlocked via password", profile);
     Ok(true)
@@ -1605,7 +1614,7 @@ pub async fn switch_profile(
     if !create && profile_auth::profile_is_protected(&state.data_dir, &profile) {
         match &password {
             Some(pw) => {
-                profile_auth::verify_profile_password(&state.data_dir, &profile, pw)?;
+                state.verify_profile_password(&profile, pw)?;
             }
             None => {
                 return Err("Password is required for this profile".to_string());
@@ -1672,7 +1681,7 @@ pub async fn delete_profile(
     if profile_auth::profile_is_protected(&state.data_dir, &profile) {
         match &password {
             Some(pw) => {
-                profile_auth::verify_profile_password(&state.data_dir, &profile, pw)?;
+                state.verify_profile_password(&profile, pw)?;
             }
             None => {
                 return Err("Password is required to delete this profile".to_string());
@@ -1702,12 +1711,26 @@ pub async fn set_profile_password(
     current_password: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<bool, String> {
-    profile_auth::set_password(
-        &state.data_dir,
-        &profile,
-        &new_password,
-        current_password.as_deref(),
-    )?;
+    let profile = profile.trim();
+    if new_password.is_empty() {
+        return Err("Password cannot be empty".to_string());
+    }
+    let set_password = || {
+        profile_auth::set_password(
+            &state.data_dir,
+            profile,
+            &new_password,
+            current_password.as_deref(),
+        )
+    };
+    if profile_auth::has_password(&state.data_dir, profile) {
+        if current_password.is_none() {
+            return Err("Current password is required".to_string());
+        }
+        state.password_lockout.attempt(profile, set_password)?;
+    } else {
+        set_password()?;
+    }
     Ok(true)
 }
 
@@ -1717,7 +1740,13 @@ pub async fn remove_profile_password(
     current_password: String,
     state: State<'_, AppState>,
 ) -> Result<bool, String> {
-    profile_auth::remove_password(&state.data_dir, &profile, &current_password)?;
+    let profile = profile.trim();
+    let remove_password = || profile_auth::remove_password(&state.data_dir, profile, &current_password);
+    if profile_auth::has_password(&state.data_dir, profile) {
+        state.password_lockout.attempt(profile, remove_password)?;
+    } else {
+        remove_password()?;
+    }
     Ok(true)
 }
 
@@ -1919,6 +1948,7 @@ pub fn run() {
                 active_db: RwLock::new(Arc::new(db)),
                 data_dir,
                 locked: RwLock::new(start_locked),
+                password_lockout: ProfileLockout::default(),
             });
 
             if crate::mcp::storage::inspect(&app.state::<AppState>().data_dir)

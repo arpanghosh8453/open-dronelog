@@ -1,5 +1,5 @@
 {
-  "sourceFingerprint": "1da19b9f7413610a9f2a79fbd8c5b80153c99e22330b5c54c63fb4322fe70d3a",
+  "sourceFingerprint": "c24e1a4b7fb8a96965fa8b0eee2c796dd671159c8ca5b03238084b504a4e4413",
   "sourceFile": "src-tauri/src/server.rs",
   "routes": [
     {

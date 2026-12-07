@@ -11,6 +11,7 @@ pub mod models;
 pub mod parser;
 pub mod plugins;
 pub mod profile_auth;
+mod profile_lockout;
 
 #[cfg(feature = "web")]
 pub mod server;

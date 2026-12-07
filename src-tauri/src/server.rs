@@ -2370,18 +2370,9 @@ async fn switch_profile(
     if !payload.create && profile_auth::profile_is_protected(&state.data_dir, &profile) {
         match &payload.password {
             Some(pw) => {
-                if let Err(msg) =
+                password_attempt(&state, &profile, || {
                     profile_auth::verify_profile_password(&state.data_dir, &profile, pw)
-                {
-                    let locked = state.sessions.record_failure(&profile);
-                    if locked {
-                        log::warn!(
-                            "Profile '{}' locked out after too many failed attempts",
-                            profile
-                        );
-                    }
-                    return Err(err_response(StatusCode::UNAUTHORIZED, msg));
-                }
+                })?;
             }
             None => {
                 return Err(err_response(
@@ -2481,18 +2472,9 @@ async fn delete_profile_endpoint(
     if profile_auth::profile_is_protected(&state.data_dir, &profile) {
         match &params.password {
             Some(pw) => {
-                if state.sessions.is_locked_out(&profile) {
-                    return Err(err_response(
-                        StatusCode::TOO_MANY_REQUESTS,
-                        "Too many failed attempts, please wait 60 seconds",
-                    ));
-                }
-                profile_auth::verify_profile_password(&state.data_dir, &profile, pw).map_err(
-                    |e| {
-                        state.sessions.record_failure(&profile);
-                        err_response(StatusCode::UNAUTHORIZED, e)
-                    },
-                )?;
+                password_attempt(&state, &profile, || {
+                    profile_auth::verify_profile_password(&state.data_dir, &profile, pw)
+                })?;
             }
             None => {
                 return Err(err_response(
@@ -2529,6 +2511,25 @@ async fn delete_profile_endpoint(
 // ============================================================================
 // PASSWORD MANAGEMENT
 // ============================================================================
+
+/// Share one atomic admission check across all profile-password endpoints.
+fn password_attempt<T>(
+    state: &WebAppState,
+    profile: &str,
+    verify: impl FnOnce() -> Result<T, String>,
+) -> Result<T, (StatusCode, Json<ErrorResponse>)> {
+    use crate::profile_lockout::PasswordAttemptError;
+    state
+        .sessions
+        .password_attempt(profile, verify)
+        .map_err(|error| {
+            let status = match &error {
+                PasswordAttemptError::LockedOut => StatusCode::TOO_MANY_REQUESTS,
+                PasswordAttemptError::Verification(_) => StatusCode::UNAUTHORIZED,
+            };
+            err_response(status, error.to_string())
+        })
+}
 
 #[derive(Deserialize)]
 struct SetPasswordPayload {
@@ -2584,13 +2585,14 @@ async fn set_profile_password(
         ));
     }
 
-    profile_auth::set_password(&state.data_dir, &profile, &payload.new_password, cur_pw)
-        .map_err(|e| {
-            if !authenticated && cur_pw.is_some() {
-                state.sessions.record_failure(&profile);
-            }
-            err_response(StatusCode::UNAUTHORIZED, e)
-        })?;
+    let set_password =
+        || profile_auth::set_password(&state.data_dir, &profile, &payload.new_password, cur_pw);
+    if cur_pw.is_none() || !profile_auth::has_password(&state.data_dir, &profile) {
+        set_password().map_err(|e| err_response(StatusCode::UNAUTHORIZED, e))?;
+    } else {
+        // A session must not exempt a supplied password guess from the limit.
+        password_attempt(&state, &profile, set_password)?;
+    }
 
     // Revoke existing sessions so the user must re-authenticate with the new password
     state.sessions.revoke_profile(&profile);
@@ -2613,18 +2615,13 @@ async fn remove_profile_password(
 ) -> Result<Json<bool>, (StatusCode, Json<ErrorResponse>)> {
     let profile = payload.profile.trim().to_string();
 
-    if state.sessions.is_locked_out(&profile) {
-        return Err(err_response(
-            StatusCode::TOO_MANY_REQUESTS,
-            "Too many failed attempts, please wait 60 seconds",
-        ));
+    let remove_password =
+        || profile_auth::remove_password(&state.data_dir, &profile, &payload.current_password);
+    if profile_auth::has_password(&state.data_dir, &profile) {
+        password_attempt(&state, &profile, remove_password)?;
+    } else {
+        remove_password().map_err(|e| err_response(StatusCode::UNAUTHORIZED, e))?;
     }
-
-    profile_auth::remove_password(&state.data_dir, &profile, &payload.current_password)
-        .map_err(|e| {
-            state.sessions.record_failure(&profile);
-            err_response(StatusCode::UNAUTHORIZED, e)
-        })?;
 
     // Revoke sessions — profile is now unprotected, no session needed
     state.sessions.revoke_profile(&profile);
@@ -2636,6 +2633,123 @@ async fn remove_profile_password(
 /// The frontend uses this to decide whether to show the master password input.
 async fn has_master_password(AxumState(state): AxumState<WebAppState>) -> Json<bool> {
     Json(state.master_password_hash.is_some())
+}
+
+#[cfg(test)]
+mod password_lockout_tests {
+    use super::*;
+
+    async fn guess(
+        state: WebAppState,
+        profile: String,
+        endpoint: usize,
+        session: Option<String>,
+    ) -> StatusCode {
+        let result = match endpoint {
+            0 => switch_profile(
+                AxumState(state),
+                Json(SwitchProfilePayload {
+                    name: profile,
+                    create: false,
+                    password: Some("wrong".into()),
+                    new_password: None,
+                    master_password: None,
+                }),
+            )
+            .await
+            .map(|_| ()),
+            1 => set_profile_password(
+                AxumState(state),
+                Json(SetPasswordPayload {
+                    profile,
+                    new_password: "replacement".into(),
+                    current_password: Some("wrong".into()),
+                    session,
+                }),
+            )
+            .await
+            .map(|_| ()),
+            2 => remove_profile_password(
+                AxumState(state),
+                Json(RemovePasswordPayload {
+                    profile,
+                    current_password: "wrong".into(),
+                    session: None,
+                }),
+            )
+            .await
+            .map(|_| ()),
+            _ => delete_profile_endpoint(
+                AxumState(state),
+                Json(DeleteProfileParams {
+                    name: profile,
+                    password: Some("wrong".into()),
+                    master_password: None,
+                }),
+            )
+            .await
+            .map(|_| ()),
+        };
+        result.err().expect("wrong password must fail").0
+    }
+
+    #[test]
+    fn concurrent_guesses_share_the_limit_across_all_password_endpoints() {
+        // Check each endpoint, a mixed burst, and password changes with a session.
+        for endpoint in 0..6 {
+            let dir = tempfile::tempdir().unwrap();
+            profile_auth::set_password(dir.path(), "pilot", "correct", None).unwrap();
+            let state = WebAppState::chat_test_state(dir.path().to_path_buf());
+            let session = (endpoint == 5).then(|| state.sessions.create_session("pilot"));
+            let start = std::sync::Barrier::new(12);
+            let statuses = std::thread::scope(|scope| {
+                let workers: Vec<_> = (0..12)
+                    .map(|index| {
+                        let state = state.clone();
+                        let session = session.clone();
+                        let start = &start;
+                        scope.spawn(move || {
+                            let runtime = tokio::runtime::Builder::new_current_thread()
+                                .enable_all()
+                                .build()
+                                .unwrap();
+                            start.wait();
+                            runtime.block_on(guess(
+                                state,
+                                "pilot".into(),
+                                match endpoint {
+                                    4 => index % 4,
+                                    5 => 1,
+                                    _ => endpoint,
+                                },
+                                session,
+                            ))
+                        })
+                    })
+                    .collect();
+                workers
+                    .into_iter()
+                    .map(|w| w.join().unwrap())
+                    .collect::<Vec<_>>()
+            });
+            assert_eq!(
+                statuses
+                    .iter()
+                    .filter(|&&s| s == StatusCode::UNAUTHORIZED)
+                    .count(),
+                5
+            );
+            assert_eq!(
+                statuses
+                    .iter()
+                    .filter(|&&s| s == StatusCode::TOO_MANY_REQUESTS)
+                    .count(),
+                7
+            );
+            assert!(state.sessions.is_locked_out("pilot"));
+            profile_auth::verify_profile_password(dir.path(), "pilot", "correct").unwrap();
+        }
+    }
 }
 
 // ============================================================================
