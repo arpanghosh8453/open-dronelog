@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceFingerprints": {
-    "packageJson": "a2882f4873b267a7e35c1a58099677439d09fa58d86d1526a9f395987d578625",
+    "packageJson": "53f38136005356e30c6fb21a05082e94195ded32c7220a51f9ed8c58bd0eac4f",
     "cargoToml": "b54b324157b5fba15cdaa231417af95a66f27c305e99e0b8578b79970e02de93",
     "serverRs": "5b08fb941b98cd21ee28f625cead3355e374587207ffbafd3499c93742adb27a",
     "apiTs": "66b8cc39ec3a9fc46187c950094d62141919825d639e2ece0ca8f9a0756c0466",

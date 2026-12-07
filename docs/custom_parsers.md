@@ -72,7 +72,7 @@ To successfully trace a flight path and calculate statistics, your CSV must cont
 - `time_s`: Timestamp relative to the start of the flight, in decimal seconds (e.g., `1.2`, `1.4`).
 - `lat`: Latitude in decimal degrees.
 - `lng`: Longitude in decimal degrees.
-- `alt_m` (or `alt_ft`): Recorded altitude. Use `height_m` (or `height_ft`) for height relative to takeoff.
+- `altitude_m` (or `altitude_ft`): Recorded altitude. Earlier CSVs using `alt_m` or `alt_ft` are also supported. Use `height_m` (or `height_ft`) for height relative to takeoff.
 - `distance_to_home_m` (or `distance_to_home_ft`): Straight-line distance between the drone and the recorded home point.
 
 *If an exact value is unknown for a particular row, leave the field empty (e.g. `1.2,45.0,9.0,,10.5`).*
@@ -151,7 +151,7 @@ def parse_my_format(input_path, output_path):
         writer = csv.writer(f)
         
         # Write Open DroneLog headers
-        writer.writerow(['time_s', 'lat', 'lng', 'alt_m', 'distance_to_home_m', 'battery_percent', 'Metadata'])
+        writer.writerow(['time_s', 'lat', 'lng', 'altitude_m', 'distance_to_home_m', 'battery_percent', 'Metadata'])
         
         # Write first row with Metadata JSON
         meta_json = json.dumps({

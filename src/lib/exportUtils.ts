@@ -392,7 +392,7 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
     'time_s',
     'lat',
     'lng',
-    isAltImp ? 'alt_ft' : 'alt_m',
+    isAltImp ? 'altitude_ft' : 'altitude_m',
     isDistImp ? 'distance_to_home_ft' : 'distance_to_home_m',
     isAltImp ? 'height_ft' : 'height_m',
     isAltImp ? 'vps_height_ft' : 'vps_height_m',
@@ -523,7 +523,7 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
     return [
       formatCoord(lat),                              // lat - full precision (DOUBLE)
       formatCoord(lng),                              // lng - full precision (DOUBLE)
-      formatNum(!isAltImp ? alt : (alt != null ? alt * mToFt : null), 2),                             // alt_m
+      formatNum(!isAltImp ? alt : (alt != null ? alt * mToFt : null), 2),  // altitude
       formatNum(!isDistImp ? distanceToHome[index] : (distanceToHome[index] != null ? distanceToHome[index]! * mToFt : null), 2),           // distance_to_home_m
       // Compute unit versions on demand
       getMetric(telemetry.height, index, 2, isAltImp ? mToFt : 1),         // height_m

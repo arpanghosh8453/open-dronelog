@@ -2,7 +2,7 @@
 //!
 //! Re-imports CSV files previously exported from this application.
 //! Detects the format by checking for characteristic headers like
-//! `time_s`, `lat`, `lng`, `alt_m`, `distance_to_home_m`.
+//! `time_s`, `lat`, `lng`, `altitude_m`, `distance_to_home_m`.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
@@ -386,24 +386,17 @@ impl<'a> DroneLogbookParser<'a> {
                     if trimmed.is_empty() {
                         continue;
                     }
-                    // First non-empty line is the header - check for our characteristic columns
-                    let lower = trimmed.to_lowercase();
-                    // The combination of time_s, lat, lng, alt_m, distance_to_home_m is characteristic of our export
-                    // Metadata column is optional (for backwards compatibility)
-                    // Add imperial variants to basic and extended columns
-                    let has_basic_cols = lower.contains("time_s")
-                        && lower.contains("lat")
-                        && lower.contains("lng")
-                        && (lower.contains("alt_m") || lower.contains("alt_ft"))
-                        && (lower.contains("distance_to_home_m")
-                            || lower.contains("distance_to_home_ft")
-                            || lower.contains("height_m")
-                            || lower.contains("height_ft"));
-                    let has_extended_cols = lower.contains("vps_height_m")
-                        || lower.contains("vps_height_ft")
-                        || lower.contains("rc_aileron")
-                        || lower.contains("metadata");
-                    return has_basic_cols && has_extended_cols;
+                    let headers = Self::parse_csv_line(trimmed.trim_start_matches('\u{feff}'));
+                    let columns = ColumnMap::new(&headers);
+                    let has = |name: &str| columns.indices.contains_key(name);
+                    let has_altitude = ["altitude_m", "altitude_ft", "alt_m", "alt_ft"]
+                        .into_iter().any(has);
+                    let has_distance_or_height = ["distance_to_home_m", "distance_to_home_ft", "height_m", "height_ft"]
+                        .into_iter().any(has);
+                    let has_extended_cols = ["vps_height_m", "vps_height_ft", "rc_aileron", "metadata"]
+                        .into_iter().any(has);
+                    return has("time_s") && has("lat") && has("lng")
+                        && has_altitude && has_distance_or_height && has_extended_cols;
                 }
             }
         }
@@ -506,7 +499,8 @@ impl<'a> DroneLogbookParser<'a> {
         let mut _is_dist_imp = headers
             .iter()
             .any(|h| h.to_lowercase() == "distance_to_home_ft");
-        let mut is_alt_imp = headers.iter().any(|h| h.to_lowercase() == "alt_ft");
+        let mut is_alt_imp = col_map.indices.contains_key("altitude_ft")
+            || col_map.indices.contains_key("alt_ft");
         let mut speed_col = "speed_ms";
         let mut velocity_x_col = "velocity_x_ms";
         let mut velocity_y_col = "velocity_y_ms";
@@ -873,14 +867,17 @@ impl<'a> DroneLogbookParser<'a> {
                 }
             }
             let altitude_field = |metric, imperial| {
+                let metres = || col_map.get_f64(fields, metric);
+                let feet_as_metres = || col_map.get_f64(fields, imperial).map(|feet| feet / 3.28084);
                 if is_alt_imp {
-                    col_map.get_f64(fields, imperial).map(|value| value / 3.28084)
+                    feet_as_metres().or_else(metres)
                 } else {
-                    col_map.get_f64(fields, metric)
+                    metres().or_else(feet_as_metres)
                 }
             };
-            let legacy_absolute_altitude = altitude_field("altitude_m", "altitude_ft");
-            let altitude = altitude_field("alt_m", "alt_ft").or(legacy_absolute_altitude);
+            let altitude_abs = altitude_field("altitude_m", "altitude_ft");
+            // Older files can provide distinct recorded and absolute altitudes.
+            let altitude = altitude_field("alt_m", "alt_ft").or(altitude_abs);
             if let Some(altitude) = altitude {
                 *max_altitude = max_altitude.max(altitude);
             }
@@ -892,31 +889,9 @@ impl<'a> DroneLogbookParser<'a> {
                 latitude: lat,
                 longitude: lon,
                 altitude,
-                height: {
-                    let h =
-                        col_map.get_f64(fields, if is_alt_imp { "height_ft" } else { "height_m" });
-                    if is_alt_imp {
-                        h.map(|v| v / 3.28084)
-                    } else {
-                        h
-                    }
-                },
-                vps_height: {
-                    let vps = col_map.get_f64(
-                        fields,
-                        if is_alt_imp {
-                            "vps_height_ft"
-                        } else {
-                            "vps_height_m"
-                        },
-                    );
-                    if is_alt_imp {
-                        vps.map(|v| v / 3.28084)
-                    } else {
-                        vps
-                    }
-                },
-                altitude_abs: legacy_absolute_altitude.or(if is_export { altitude } else { None }),
+                height: altitude_field("height_m", "height_ft"),
+                vps_height: altitude_field("vps_height_m", "vps_height_ft"),
+                altitude_abs: altitude_abs.or(if is_export { altitude } else { None }),
 
                 // Velocity
                 speed: {
