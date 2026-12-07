@@ -21,6 +21,7 @@ use tokio::time::timeout;
 use dji_log_parser::frame::{records_to_frames, Frame};
 use dji_log_parser::layout::auxiliary::Department;
 use dji_log_parser::record::component_serial::ComponentType;
+use dji_log_parser::record::gimbal::GimbalMode;
 use dji_log_parser::record::smart_battery_group::SmartBatteryGroup;
 use dji_log_parser::record::Record;
 use dji_log_parser::DJILog;
@@ -2099,6 +2100,8 @@ fn telemetry_info_messages(frames: &[Frame]) -> Vec<FlightMessage> {
     let mut previous_battery = [false; 4];
     let mut previous_buttons = [false; 6];
     let mut previous_mode = None;
+    let mut previous_gimbal_mode = None;
+    let mut previous_gimbal_limits = [false; 3];
     let battery_labels = [
         ("lowBattery", "Low battery warning"),
         ("criticalBattery", "Critical battery warning"),
@@ -2170,6 +2173,46 @@ fn telemetry_info_messages(frames: &[Frame]) -> Vec<FlightMessage> {
                 let mode_label = format!("{mode:?}");
                 record("OSD", format!("flightMode:{mode_label}"), format!("Flight mode: {mode_label}"));
                 previous_mode = Some(mode);
+            }
+        }
+
+        let gimbal = &frame.gimbal;
+        if let Some(mode) = gimbal.mode {
+            let label = match mode {
+                GimbalMode::Free => "Free",
+                GimbalMode::FPV => "FPV",
+                GimbalMode::YawFollow => "YawFollow",
+                GimbalMode::Unknown(_) => "Unknown",
+            };
+            if previous_gimbal_mode
+                .replace(label)
+                .is_some_and(|previous| previous != label)
+            {
+                record(
+                    "Gimbal",
+                    format!("mode:{label}"),
+                    format!("Gimbal mode changed to {label}"),
+                );
+            }
+
+            let limits = [
+                gimbal.is_pitch_at_limit,
+                gimbal.is_roll_at_limit,
+                gimbal.is_yaw_at_limit,
+            ];
+            for ((previous, at_limit), axis) in previous_gimbal_limits
+                .iter_mut()
+                .zip(limits)
+                .zip(["pitch", "roll", "yaw"])
+            {
+                if at_limit && !*previous {
+                    record(
+                        "Gimbal",
+                        format!("axisLimit:{axis}"),
+                        format!("Gimbal {axis} axis limit reached"),
+                    );
+                }
+                *previous = at_limit;
             }
         }
     }

@@ -1019,6 +1019,14 @@
     "recordButton": "录像",
     "playbackButton": "回放",
     "flightMode": "飞行模式 · {{mode}}",
+    "gimbalModeChanged": "云台模式已切换 · {{mode}}",
+    "gimbalAxisLimit": "云台已达到轴限位 · {{axis}}",
+    "gimbalModes": {
+      "Free": "自由",
+      "FPV": "FPV",
+      "YawFollow": "偏航跟随",
+      "Unknown": "未知"
+    },
     "c1Button": "C1",
     "c2Button": "C2"
   },

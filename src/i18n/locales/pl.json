@@ -1017,6 +1017,14 @@
     "recordButton": "Nagrywanie",
     "playbackButton": "Odtwarzanie",
     "flightMode": "Tryb lotu · {{mode}}",
+    "gimbalModeChanged": "Zmieniono tryb gimbala · {{mode}}",
+    "gimbalAxisLimit": "Osiągnięto limit osi gimbala · {{axis}}",
+    "gimbalModes": {
+      "Free": "Swobodny",
+      "FPV": "FPV",
+      "YawFollow": "Śledzenie odchylenia",
+      "Unknown": "Nieznany"
+    },
     "c1Button": "C1",
     "c2Button": "C2"
   },

@@ -5,7 +5,7 @@
     "cargoToml": "cedc039ce2ddc2471b7ad116cb737b0e6d5a59d829ddaa41ce3fa4c9d94bdd09",
     "serverRs": "52bb84636819097ab01ff627bf98bab6a748da39935abe1acdeeb65d8f2a4a43",
     "apiTs": "66b8cc39ec3a9fc46187c950094d62141919825d639e2ece0ca8f9a0756c0466",
-    "databaseRs": "3b64fa48577cb4e9901333e3bf95a15df78d7ca06b02d1cf062a589552718c6b",
+    "databaseRs": "858a29b69661f57880feeb843d213cb28a66a15c2c227126c6d6c7c60b875e20",
     "readmeEnvVars": "99f6b9866792c6678b00367dacea6dcf028ae6e31a7406dde0e1a7dfd16366e2",
     "composeEnvVars": "b61d21bcf96c236ff5b4954bd201092cdabcc73f97c0eae307cc7918de151d25",
     "composeBuildEnvVars": "b61d21bcf96c236ff5b4954bd201092cdabcc73f97c0eae307cc7918de151d25"

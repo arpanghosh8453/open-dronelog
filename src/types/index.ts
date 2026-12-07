@@ -52,8 +52,10 @@ export interface Flight {
 
 /** Telemetry data formatted for ECharts */
 export interface TelemetryData {
-  /** Time in seconds from flight start */
+  /** Time in seconds from the first telemetry sample */
   time: number[];
+  /** Milliseconds from flight start to the first telemetry sample */
+  timeOffsetMs?: number;
   latitude?: (number | null)[];
   longitude?: (number | null)[];
   altitude?: (number | null)[];

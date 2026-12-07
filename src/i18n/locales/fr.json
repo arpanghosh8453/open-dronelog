@@ -1020,6 +1020,14 @@
     "recordButton": "Enregistrement vidéo",
     "playbackButton": "Lecture",
     "flightMode": "Mode de vol · {{mode}}",
+    "gimbalModeChanged": "Mode de la nacelle modifié · {{mode}}",
+    "gimbalAxisLimit": "Butée de l’axe de la nacelle atteinte · {{axis}}",
+    "gimbalModes": {
+      "Free": "Libre",
+      "FPV": "FPV",
+      "YawFollow": "Suivi du lacet",
+      "Unknown": "Inconnu"
+    },
     "c1Button": "C1",
     "c2Button": "C2"
   },

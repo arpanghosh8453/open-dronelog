@@ -1020,6 +1020,14 @@
     "recordButton": "Grabación",
     "playbackButton": "Reproducción",
     "flightMode": "Modo de vuelo · {{mode}}",
+    "gimbalModeChanged": "Modo del estabilizador cambiado · {{mode}}",
+    "gimbalAxisLimit": "Límite del eje del estabilizador alcanzado · {{axis}}",
+    "gimbalModes": {
+      "Free": "Libre",
+      "FPV": "FPV",
+      "YawFollow": "Seguimiento de guiñada",
+      "Unknown": "Desconocido"
+    },
     "c1Button": "C1",
     "c2Button": "C2"
   },

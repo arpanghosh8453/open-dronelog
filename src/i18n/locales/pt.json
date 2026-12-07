@@ -1013,6 +1013,14 @@
     "recordButton": "Gravação",
     "playbackButton": "Reprodução",
     "flightMode": "Modo de voo · {{mode}}",
+    "gimbalModeChanged": "Modo do gimbal alterado · {{mode}}",
+    "gimbalAxisLimit": "Limite do eixo do gimbal atingido · {{axis}}",
+    "gimbalModes": {
+      "Free": "Livre",
+      "FPV": "FPV",
+      "YawFollow": "Seguimento de guinada",
+      "Unknown": "Desconhecido"
+    },
     "c1Button": "C1",
     "c2Button": "C2"
   },

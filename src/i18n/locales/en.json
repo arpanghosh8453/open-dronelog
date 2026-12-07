@@ -1022,6 +1022,14 @@
     "recordButton": "Record",
     "playbackButton": "Playback",
     "flightMode": "Flight mode · {{mode}}",
+    "gimbalModeChanged": "Gimbal mode changed · {{mode}}",
+    "gimbalAxisLimit": "Gimbal axis limit reached · {{axis}}",
+    "gimbalModes": {
+      "Free": "Free",
+      "FPV": "FPV",
+      "YawFollow": "Yaw follow",
+      "Unknown": "Unknown"
+    },
     "c1Button": "C1",
     "c2Button": "C2"
   },

@@ -1,8 +1,9 @@
 .flight-detail-panel { margin: 0 1rem 1rem; padding: 1rem; min-width: 0; overflow-anchor: none; border: 1px solid var(--ui-border); border-radius: 12px; background: rgb(var(--drone-surface)); color: var(--ui-text); font-size: .875rem; }
 .flight-detail-toolbar, .flight-detail-heading, .detail-pagination { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
 .flight-detail-toolbar h2 { font-size: 1rem; font-weight: 600; }
-.flight-detail-panel button:not(.themed-select-trigger), .flight-detail-dialog button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 36px; padding: .4rem .65rem; border: 1px solid var(--ui-border); border-radius: 6px; color: var(--ui-text); background: transparent; }
-.flight-detail-panel button:hover:not(:disabled, .themed-select-trigger), .flight-detail-dialog button:hover:not(:disabled) { background: var(--ui-hover); }
+.flight-detail-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.flight-detail-panel button:not(.themed-select-trigger, .map-sync-toggle), .flight-detail-dialog button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 36px; padding: .4rem .65rem; border: 1px solid var(--ui-border); border-radius: 6px; color: var(--ui-text); background: transparent; }
+.flight-detail-panel button:hover:not(:disabled, .themed-select-trigger, .map-sync-toggle), .flight-detail-dialog button:hover:not(:disabled) { background: var(--ui-hover); }
 .flight-detail-panel button:disabled, .flight-detail-dialog button:disabled { opacity: .5; cursor: not-allowed; }
 .flight-detail-panel :is(button,input,select):focus-visible, .flight-detail-dialog :is(button,input,select):focus-visible, .detail-table-scroll:focus-visible { outline: 2px solid rgb(var(--drone-primary)); outline-offset: 3px; }
 .flight-detail-body { margin-top: 1rem; }
@@ -16,6 +17,7 @@
 .detail-filters label > input { width: 10rem; }
 .detail-chart-content { min-height: 310px; }
 .detail-chart-scroll { min-width: 0; max-width: 100%; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--ui-secondary) var(--ui-input); }
+.detail-chart-scroll[data-syncing="true"] { pointer-events: none; }
 .detail-chart-scroll:focus-visible { outline: 2px solid rgb(var(--drone-primary)); outline-offset: 2px; }
 .detail-chart-track { min-width: 100%; }
 .detail-chart-viewport { position: sticky; left: 0; }

@@ -1022,6 +1022,14 @@
     "recordButton": "Video kaydı",
     "playbackButton": "Oynatma",
     "flightMode": "Uçuş modu · {{mode}}",
+    "gimbalModeChanged": "Gimbal modu değişti · {{mode}}",
+    "gimbalAxisLimit": "Gimbal eksen sınırına ulaşıldı · {{axis}}",
+    "gimbalModes": {
+      "Free": "Serbest",
+      "FPV": "FPV",
+      "YawFollow": "Sapma takibi",
+      "Unknown": "Bilinmiyor"
+    },
     "c1Button": "C1",
     "c2Button": "C2"
   },

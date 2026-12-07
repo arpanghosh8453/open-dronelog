@@ -1,17 +1,17 @@
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { LineSeriesOption } from 'echarts';
 import { FiRadio } from 'react-icons/fi';
 import { getFlightData, getFlightDetailPage } from '@/lib/api';
 import { flightDetailUnit } from '@/lib/flightDetailUnits';
 import { getFieldData, getFieldDef, getFieldUnit, resolveUnitForField, TELEMETRY_FIELDS } from '@/lib/telemetryFields';
 import type { UnitPreferences } from '@/lib/utils';
 import { useFlightStore } from '@/stores/flightStore';
+import { MapSyncToggle } from '@/components/charts/MapSyncToggle';
 import { Select } from '@/components/ui/Select';
 import type { BatteryInfo, DetailSample, FlightDataResponse, TelemetryData } from '@/types';
 import { AdsbDialog, detailNumber } from './AdsbDialog';
 import { EquipmentDetails } from './EquipmentDetails';
-import { FlightTimelineChart } from './FlightTimelineChart';
+import { FlightTimelineChart, getReplayTime, type TimelinePoint, type TimelineSeries } from './FlightTimelineChart';
 import './flightDetails.css';
 
 type DetailCategory = 'battery' | 'rtk' | 'environment' | 'vision';
@@ -58,8 +58,6 @@ async function getDetailSamples(flightId: number, kind: DetailCategory, signal: 
   return samples;
 }
 
-type Point = [time: number, value: number | null];
-
 function latestSampleAt(rows: DetailSample[], timeMs: number): DetailSample | undefined {
   let first = 0;
   let end = rows.length;
@@ -71,7 +69,7 @@ function latestSampleAt(rows: DetailSample[], timeMs: number): DetailSample | un
   return rows[first - 1];
 }
 
-function lineSeries(id: string, name: string, points: Point[], step: boolean): LineSeriesOption | null {
+function lineSeries(id: string, name: string, points: TimelinePoint[], step: boolean): TimelineSeries | null {
   const values = points.reduce((count, [, value]) => count + Number(value !== null), 0);
   if (values === 0) return null;
   return {
@@ -86,7 +84,7 @@ function lineSeries(id: string, name: string, points: Point[], step: boolean): L
 function detailSeries(
   rows: DetailSample[], kind: DetailCategory, slot: number, field: string, label: string,
   unit: ReturnType<typeof flightDetailUnit>, packName: (slot: number) => string, cellName: (cell: number) => string,
-): LineSeriesOption[] {
+): TimelineSeries[] {
   const groups = new Map<number, DetailSample[]>();
   for (const row of rows) {
     if (kind === 'battery' && slot !== 0 && row.slot !== slot) continue;
@@ -95,7 +93,7 @@ function detailSeries(
     else groups.set(row.slot, [row]);
   }
 
-  const series: LineSeriesOption[] = [];
+  const series: TimelineSeries[] = [];
   for (const [pack, samples] of groups) {
     const cells = field === 'cellVoltages';
     const count = cells ? samples.reduce((max, row) => Math.max(max, row.value.cellVoltages?.length ?? 0), 0) : 1;
@@ -108,7 +106,7 @@ function detailSeries(
         // Keep the last measurement when multiple records update a pack at one instant.
         values.set(row.timestampMs / 1000, typeof raw === 'number' && Number.isFinite(raw) ? raw * unit.factor + unit.offset : null);
       }
-      const points: Point[] = [];
+      const points: TimelinePoint[] = [];
       let previous: number | undefined;
       for (const [time, value] of values) {
         if (kind === 'rtk' && previous !== undefined && time - previous > 2.5) {
@@ -128,10 +126,10 @@ function detailSeries(
 function telemetrySeries(
   telemetry: TelemetryData, fieldId: string, prefs: UnitPreferences, label: string,
   packName: string | undefined, cellName: (cell: number) => string,
-): LineSeriesOption[] {
+): TimelineSeries[] {
   const field = getFieldDef(fieldId);
   if (!field) return [];
-  const toPoints = (values: (number | null)[]): Point[] => telemetry.time.map((time, index) => {
+  const toPoints = (values: (number | null)[]): TimelinePoint[] => telemetry.time.map((time, index) => {
     const value = values[index];
     return [time, value != null && Number.isFinite(value) ? value : null];
   });
@@ -141,7 +139,7 @@ function telemetrySeries(
     const count = cells.reduce((max, row) => Math.max(max, row?.length ?? 0), 0);
     return Array.from({ length: count }, (_, index) => lineSeries(
       `battery-1-${index}`, name(cellName(index + 1)), toPoints(cells.map(row => row?.[index] ?? null)), false,
-    )).filter((line): line is LineSeriesOption => line !== null);
+    )).filter((line): line is TimelineSeries => line !== null);
   }
   const values = getFieldData(fieldId, telemetry, resolveUnitForField(field, prefs));
   const line = lineSeries(fieldId, name(label), toPoints(values), fieldId === 'battery');
@@ -178,9 +176,6 @@ export function FlightDetailsPanel({ data, onOpenFlight, flightScrollRef }: Flig
   const prefs = useFlightStore(s => s.unitPrefs);
   const locale = useFlightStore(s => s.locale);
   const getDisplaySerial = useFlightStore(s => s.getDisplaySerial);
-  const mapSyncEnabled = useFlightStore(s => s.mapSyncEnabled);
-  const replayProgress = useFlightStore(s => s.mapReplayProgress);
-  const replayTime = mapSyncEnabled ? telemetry.time[Math.round(replayProgress * Math.max(0, telemetry.time.length - 1))] ?? 0 : 0;
   const detailMeasurements = detailFields[kind as DetailCategory];
   const generalMeasurements = generalFields[kind as GeneralCategory];
   const detailKind = detailMeasurements && details?.capabilities.includes(kind) ? kind as DetailCategory : undefined;
@@ -239,13 +234,9 @@ export function FlightDetailsPanel({ data, onOpenFlight, flightScrollRef }: Flig
       ...selectedDetails,
     ];
   }, [generalTelemetry, kind, label, prefs, selectedDetails, t, telemetryField]);
-  const markers = useMemo(() => {
-    const events = kind === 'rtk'
-      ? (data.messages ?? []).filter(message => message.source === 'RTKDifference').map(message => ({ xAxis: message.timestampMs / 1000, name: message.message }))
-      : [];
-    if (mapSyncEnabled) events.push({ xAxis: replayTime, name: t('flightDetails.time') });
-    return events;
-  }, [data.messages, kind, mapSyncEnabled, replayTime, t]);
+  const markers = useMemo(() => kind === 'rtk'
+    ? (data.messages ?? []).filter(message => message.source === 'RTKDifference').map(message => ({ xAxis: message.timestampMs / 1000, name: message.message }))
+    : [], [data.messages, kind]);
 
   const loading = (!!detailKind && detailRows === undefined) || (needsRawTelemetry && rawTelemetry === undefined);
   const error = detailRows === null || (needsRawTelemetry && rawTelemetry === null);
@@ -255,8 +246,9 @@ export function FlightDetailsPanel({ data, onOpenFlight, flightScrollRef }: Flig
     detailRows ? (detailRows[detailRows.length - 1]?.timestampMs ?? 0) / 1000 : 0,
   );
   const batteries = batteryOptions.filter(battery => slot === 0 || battery.slot === slot);
-  const rtkSample = kind === 'rtk' && mapSyncEnabled && detailRows
-    ? latestSampleAt(detailRows, replayTime * 1000) : undefined;
+  const rtkReplayTime = useFlightStore(state => kind === 'rtk' && state.mapSyncEnabled
+    ? getReplayTime(state.mapReplayProgress, telemetry.time, duration) : null);
+  const rtkSample = rtkReplayTime != null && detailRows ? latestSampleAt(detailRows, rtkReplayTime * 1000) : undefined;
   const preserveScrollPosition = () => {
     const scroller = flightScrollRef.current;
     const panel = panelRef.current;
@@ -272,11 +264,14 @@ export function FlightDetailsPanel({ data, onOpenFlight, flightScrollRef }: Flig
     <section ref={panelRef} className="flight-detail-panel" aria-labelledby={id} style={{ minHeight: minimumHeight }}>
       <header className="flight-detail-toolbar">
         <h2 id={id}>{t('flightDetails.title')}</h2>
-        {details?.capabilities.includes('adsb') && (
-          <button type="button" onClick={() => setAdsb(true)}>
-            <FiRadio aria-hidden="true" />{t('flightDetails.adsb')}
-          </button>
-        )}
+        <div className="flight-detail-actions">
+          <MapSyncToggle />
+          {details?.capabilities.includes('adsb') && (
+            <button type="button" onClick={() => setAdsb(true)}>
+              <FiRadio aria-hidden="true" />{t('flightDetails.adsb')}
+            </button>
+          )}
+        </div>
       </header>
       <div className="flight-detail-body">
         <div className="detail-filters">
@@ -350,8 +345,8 @@ export function FlightDetailsPanel({ data, onOpenFlight, flightScrollRef }: Flig
             {kind === 'rtk' && (
               <>
                 <p className="detail-description">{t('flightDetails.rtkDescription')}</p>
-                {mapSyncEnabled && <p className="detail-description">
-                  {t('flightDetails.sampleAge', { seconds: rtkSample ? detailNumber(replayTime - rtkSample.timestampMs / 1000, 1, locale) : '—' })}
+                {rtkReplayTime != null && <p className="detail-description">
+                  {t('flightDetails.sampleAge', { seconds: rtkSample ? detailNumber(rtkReplayTime - rtkSample.timestampMs / 1000, 1, locale) : '—' })}
                   {rtkSample?.value.solution ? ` · ${t(`flightDetails.solution${rtkSample.value.solution}`, { defaultValue: t('flightDetails.solutionOther') })}` : ''}
                 </p>}
               </>
@@ -366,7 +361,14 @@ export function FlightDetailsPanel({ data, onOpenFlight, flightScrollRef }: Flig
                   }}>{t('flightDetails.retry')}</button>
                 </div>
               ) : !series.length ? <p className="detail-empty">{t('flightDetails.noSamples')}</p> : (
-                <FlightTimelineChart key={`${kind}/${slot}/${field}`} series={series} duration={duration} unit={detailField ? detailUnit.unit : generalUnit} markers={markers} />
+                <FlightTimelineChart
+                  key={`${kind}/${slot}/${field}`}
+                  series={series}
+                  duration={duration}
+                  unit={detailField ? detailUnit.unit : generalUnit}
+                  markers={markers}
+                  replayTimes={telemetry.time}
+                />
               )}
             </div>
           </>

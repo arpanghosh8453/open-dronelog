@@ -1,8 +1,9 @@
 use super::{Database, DatabaseError};
 use crate::flight_details::{DetailSample, FlightDetails};
-use crate::models::AdsbCollectionSettings;
+use crate::models::{round_cell_voltage, AdsbCollectionSettings};
 use duckdb::params;
 use serde_json::{json, Value};
+use std::borrow::Cow;
 
 const COLLECT_ADSB_SETTING: &str = "collect_adsb_data";
 
@@ -86,13 +87,25 @@ impl Database {
             {
                 let mut app = conn.appender("flight_detail_samples")?;
                 for (ordinal, s) in data.samples.iter().enumerate() {
+                    let mut payload = Cow::Borrowed(&s.value);
+                    if matches!(s.kind.as_str(), "battery" | "battery_total")
+                        && s.value.get("cellVoltages").is_some_and(Value::is_array)
+                    {
+                        if let Some(cells) = payload.to_mut()["cellVoltages"].as_array_mut() {
+                            for cell in cells {
+                                if let Some(volts) = cell.as_f64() {
+                                    *cell = Value::from(round_cell_voltage(volts));
+                                }
+                            }
+                        }
+                    }
                     app.append_row(params![
                         flight_id,
                         ordinal as i64,
                         s.kind,
                         s.slot as i32,
                         s.timestamp_ms,
-                        serde_json::to_string(&s.value).unwrap()
+                        serde_json::to_string(payload.as_ref()).unwrap()
                     ])?;
                 }
                 app.flush()?;

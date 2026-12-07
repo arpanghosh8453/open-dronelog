@@ -1019,6 +1019,14 @@
     "recordButton": "録画",
     "playbackButton": "再生",
     "flightMode": "飛行モード · {{mode}}",
+    "gimbalModeChanged": "ジンバルモードが変更されました · {{mode}}",
+    "gimbalAxisLimit": "ジンバルが軸の可動限界に達しました · {{axis}}",
+    "gimbalModes": {
+      "Free": "フリー",
+      "FPV": "FPV",
+      "YawFollow": "ヨーフォロー",
+      "Unknown": "不明"
+    },
     "c1Button": "C1",
     "c2Button": "C2"
   },

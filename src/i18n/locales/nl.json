@@ -1019,6 +1019,14 @@
     "recordButton": "Opnemen",
     "playbackButton": "Afspelen",
     "flightMode": "Vliegmodus · {{mode}}",
+    "gimbalModeChanged": "Gimbalmodus gewijzigd · {{mode}}",
+    "gimbalAxisLimit": "Limiet van de gimbalas bereikt · {{axis}}",
+    "gimbalModes": {
+      "Free": "Vrij",
+      "FPV": "FPV",
+      "YawFollow": "Gier volgen",
+      "Unknown": "Onbekend"
+    },
     "c1Button": "C1",
     "c2Button": "C2"
   },

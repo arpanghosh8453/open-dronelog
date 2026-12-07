@@ -1019,6 +1019,14 @@
     "recordButton": "녹화",
     "playbackButton": "재생",
     "flightMode": "비행 모드 · {{mode}}",
+    "gimbalModeChanged": "짐벌 모드 변경 · {{mode}}",
+    "gimbalAxisLimit": "짐벌 축 한계 도달 · {{axis}}",
+    "gimbalModes": {
+      "Free": "자유",
+      "FPV": "FPV",
+      "YawFollow": "요 추적",
+      "Unknown": "알 수 없음"
+    },
     "c1Button": "C1",
     "c2Button": "C2"
   },

@@ -1201,7 +1201,14 @@ impl Database {
             let cell_voltages_json: Option<String> = point
                 .cell_voltages
                 .as_ref()
-                .map(|v| serde_json::to_string(v).unwrap_or_else(|_| "[]".to_string()));
+                .map(|voltages| {
+                    let rounded: Vec<f64> = voltages
+                        .iter()
+                        .copied()
+                        .map(crate::models::round_cell_voltage)
+                        .collect();
+                    serde_json::to_string(&rounded).unwrap_or_else(|_| "[]".to_string())
+                });
             match appender.append_row(params![
                 flight_id,
                 point.timestamp_ms,

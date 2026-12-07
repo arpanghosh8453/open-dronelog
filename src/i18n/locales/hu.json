@@ -1022,6 +1022,14 @@
     "recordButton": "Videofelvétel",
     "playbackButton": "Lejátszás",
     "flightMode": "Repülési mód · {{mode}}",
+    "gimbalModeChanged": "A gimbal módja megváltozott · {{mode}}",
+    "gimbalAxisLimit": "A gimbal elérte a tengely mozgáshatárát · {{axis}}",
+    "gimbalModes": {
+      "Free": "Szabad",
+      "FPV": "FPV",
+      "YawFollow": "Yaw követése",
+      "Unknown": "Ismeretlen"
+    },
     "c1Button": "C1",
     "c2Button": "C2"
   },

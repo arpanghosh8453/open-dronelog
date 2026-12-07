@@ -3,7 +3,7 @@
  * Used by FlightStats.tsx, FlightList.tsx, and any other components that export flight data
  */
 
-import type { FlightDataResponse, TelemetryData } from '@/types';
+import type { DetailSample, FlightDataResponse, TelemetryData } from '@/types';
 import type { UnitPreferences } from './utils';
 import { normalizeSerial, speedMultiplierFromMs } from './utils';
 
@@ -273,10 +273,49 @@ function csvDetailValue(value: unknown): string {
   return JSON.stringify(value) ?? '';
 }
 
+type CsvDetailGroup = { ordinal: number; value: DetailSample['value'] }[];
+
+function roundCellVoltages(voltages: unknown[]) {
+  return voltages.map(value => typeof value === 'number' ? Number(value.toFixed(3)) : value);
+}
+
+function writeCsvDetailCells(row: string[], indices: ReadonlyMap<string, number>, groups: ReadonlyMap<string, CsvDetailGroup>) {
+  const order: Record<string, number[]> = {};
+  for (const [group, samples] of groups) {
+    order[group] = samples.map(sample => sample.ordinal);
+    if (samples.length === 1) {
+      for (const [field, value] of Object.entries(samples[0].value)) {
+        const column = indices.get(`${group}.${field}`);
+        if (column !== undefined) row[column] = csvDetailValue(value);
+      }
+      continue;
+    }
+
+    const cells = new Map<string, Record<number, unknown>>();
+    samples.forEach(({ value }, index) => {
+      for (const [field, item] of Object.entries(value)) {
+        const indexed = cells.get(field) ?? {};
+        indexed[index] = item;
+        cells.set(field, indexed);
+      }
+    });
+    for (const [field, indexed] of cells) {
+      const values = Object.values(indexed);
+      // Sparse fields keep their observation index so a missing value stays distinct from null.
+      row[indices.get(`${group}.${field}`)!] = JSON.stringify(values.length === samples.length ? values : indexed);
+    }
+  }
+  row[indices.get('detail_order')!] = JSON.stringify(order);
+}
+
 /** Build CSV export string from flight data. */
 export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences): string {
   const { telemetry, flight } = data;
   const { samples = [], messages: detailMessages, ...detailSummary } = data.details ?? {};
+  const hasMultipleBatteries = data.details?.batteries?.some(pack => pack.slot > 1)
+    || flight.batteries?.some(pack => pack.slot > 1)
+    || !!data.details?.serials?.battery2?.trim()
+    || samples.some(sample => sample.kind === 'battery_total' || (sample.kind === 'battery' && sample.slot > 1));
 
   const isDistImp = unitPrefs?.distance === 'imperial';
   const isAltImp = unitPrefs?.altitude === 'imperial';
@@ -287,6 +326,15 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
   const msToSpeed = speedMultiplierFromMs(speedUnit);
   const cToF = (c: number) => c * 9/5 + 32;
   const speedHeaderSuffix = speedUnit === 'mph' ? 'mph' : speedUnit === 'kmh' ? 'kmh' : speedUnit === 'fts' ? 'fts' : 'ms';
+  const batteryHeaders: ReadonlyMap<string, string> = new Map([
+    ['chargeLevel', 'battery_percent'],
+    ['voltage', 'battery_voltage_v'],
+    ['current', 'battery_current_a'],
+    ['temperature', isTempImp ? 'battery_temp_f' : 'battery_temp_c'],
+    ['cellVoltages', 'cell_voltages'],
+    ['fullCapacity', 'battery_full_capacity_mah'],
+    ['currentCapacity', 'battery_remained_capacity_mah'],
+  ]);
 
   // Build metadata JSON for the first row's metadata column
   const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'unknown';
@@ -348,7 +396,6 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
     isDistImp ? 'distance_to_home_ft' : 'distance_to_home_m',
     isAltImp ? 'height_ft' : 'height_m',
     isAltImp ? 'vps_height_ft' : 'vps_height_m',
-    isAltImp ? 'altitude_ft' : 'altitude_m',
     `speed_${speedHeaderSuffix}`,
     `velocity_x_${speedHeaderSuffix}`,
     `velocity_y_${speedHeaderSuffix}`,
@@ -379,65 +426,45 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
     'battery_current_a',
   ];
 
-  // Keep each extended observation at its native time, including multiple at one timestamp.
+  // Merge only identical timestamps and keep the original sampling times.
   const fields = new Set<string>();
-  for (const sample of samples) {
-    for (const key of Object.keys(sample.value)) fields.add(`${sample.kind}.${key}`);
-  }
-  const detailHeaders = samples.length ? ['detail_kind', 'detail_slot', ...[...fields].sort()] : [];
-  const headers = [...telemetryHeaders, ...detailHeaders, 'messages', 'metadata'];
-  const emptyDetails = detailHeaders.map(() => '');
-  const detailIndices = new Map(detailHeaders.map((key, index) => [key, telemetryHeaders.length + index]));
-  const detailRows = () => samples.map(sample => {
-    const row = new Array<string>(headers.length).fill('');
-    row[0] = String(sample.timestampMs / 1000);
-    row[telemetryHeaders.length] = sample.kind;
-    row[telemetryHeaders.length + 1] = String(sample.slot);
-    for (const [field, value] of Object.entries(sample.value)) {
-      const index = detailIndices.get(`${sample.kind}.${field}`);
-      if (index !== undefined) row[index] = escapeCsv(csvDetailValue(value));
+  const detailsByTime = new Map<number, Map<string, CsvDetailGroup>>();
+  samples.forEach(({ timestampMs, kind, slot, value }, ordinal) => {
+    const singleBattery = kind === 'battery' && !hasMultipleBatteries;
+    const group = singleBattery || slot === (kind === 'battery' ? 1 : 0) ? kind : `${kind}[${slot}]`;
+    let groups = detailsByTime.get(timestampMs);
+    if (!groups) {
+      groups = new Map();
+      detailsByTime.set(timestampMs, groups);
     }
-    return row.join(',');
+    const groupSamples = groups.get(group);
+    const csvValue = Array.isArray(value.cellVoltages)
+      ? { ...value, cellVoltages: roundCellVoltages(value.cellVoltages) }
+      : value;
+    if (singleBattery && groupSamples) {
+      const previous = groupSamples[0].value;
+      for (const [field, reading] of Object.entries(csvValue)) {
+        if (reading != null || previous[field] === undefined) previous[field] = reading;
+      }
+    } else {
+      const sample = { ordinal, value: singleBattery ? { ...csvValue } : csvValue };
+      if (groupSamples) groupSamples.push(sample);
+      else groups.set(group, [sample]);
+    }
+    for (const key of Object.keys(value)) {
+      if (!singleBattery || !batteryHeaders.has(key)) fields.add(`${group}.${key}`);
+    }
   });
+  const detailHeaders = samples.length ? ['telemetry_sample', ...[...fields].sort(), 'detail_order'] : [];
+  const headers = [...telemetryHeaders, ...detailHeaders, 'messages', 'metadata'];
+  const indices = new Map(headers.map((key, index) => [key, index]));
   const headerRow = headers.map(escapeCsv).join(',');
 
-  // Handle manual entries with no telemetry - create single row with home coordinates
-  if (!telemetry.time || telemetry.time.length === 0) {
-    const homeLat = flight.homeLat ?? '';
-    const homeLon = flight.homeLon ?? '';
-    
-    let altVal = flight.maxAltitude != null ? flight.maxAltitude : null;
-    if (altVal != null && isAltImp) altVal *= mToFt;
-    
-    const singleRow = [
-      '0', // time_s
-      String(homeLat),
-      String(homeLon),
-      altVal != null ? String(altVal) : '',
-      '0', // distance_to_home at takeoff
-      '', '', // height, vps_height
-      altVal != null ? String(altVal) : '',
-      '', '', '', '', // speed, velocities
-      '', '', '', '', // battery_percent, battery_voltage_v, battery_temp_c, cell_voltages
-      '', // satellites
-      '', '', '', // rc_signal, rc_uplink, rc_downlink
-      '', '', '', // pitch, roll, yaw
-      '', '', '', // gimbal_pitch, gimbal_roll, gimbal_yaw
-      '', '', '', '', // rc controls
-      '', '', '', // is_photo, is_video, flight_mode
-      '', '', // battery_full_capacity_mah, battery_remained_capacity_mah
-      '', // battery_current_a
-      ...emptyDetails,
-      escapeCsv(messagesJson),
-      escapeCsv(metadataJson),
-    ].join(',');
-    return [headerRow, singleRow, ...detailRows()].join('\n');
-  }
-
-  const trackAligned = data.track.length === telemetry.time.length;
+  const telemetryTimes = telemetry.time ?? [];
+  const trackAligned = data.track.length === telemetryTimes.length;
   const latSeries = telemetry.latitude ?? [];
   const lngSeries = telemetry.longitude ?? [];
-  const distanceToHome = computeDistanceToHomeSeries(telemetry);
+  const distanceToHome = telemetryTimes.length ? computeDistanceToHomeSeries(telemetry) : [];
 
   /**
    * Format a numeric value with appropriate precision for CSV export.
@@ -485,17 +512,15 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
     const val = arr?.[index];
     if (val === null || val === undefined) return '';
     // Round each voltage to 3 decimals to avoid FLOAT artifacts
-    const formatted = val.map((v) => Number(v.toFixed(3)));
-    return JSON.stringify(formatted);
+    return JSON.stringify(roundCellVoltages(val));
   };
 
-  const rows = telemetry.time.map((time, index) => {
+  const telemetryValues = (index: number) => {
     const track = trackAligned ? data.track[index] : null;
     const lat = track ? track[1] : latSeries[index];
     const lng = track ? track[0] : lngSeries[index];
     const alt = telemetry.altitude?.[index] ?? null;
-    const values = [
-      String(time),
+    return [
       formatCoord(lat),                              // lat - full precision (DOUBLE)
       formatCoord(lng),                              // lng - full precision (DOUBLE)
       formatNum(!isAltImp ? alt : (alt != null ? alt * mToFt : null), 2),                             // alt_m
@@ -503,7 +528,6 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
       // Compute unit versions on demand
       getMetric(telemetry.height, index, 2, isAltImp ? mToFt : 1),         // height_m
       getMetric(telemetry.vpsHeight, index, 2, isAltImp ? mToFt : 1),      // vps_height_m
-      getMetric(telemetry.altitude, index, 2, isAltImp ? mToFt : 1),       // altitude_m
       getMetric(telemetry.speed, index, 2, msToSpeed),          // speed_<unit>
       getMetric(telemetry.velocityX, index, 2, msToSpeed),      // velocity_x_<unit>
       getMetric(telemetry.velocityY, index, 2, msToSpeed),      // velocity_y_<unit>
@@ -532,15 +556,62 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
       getMetric(telemetry.batteryFullCapacity, index, 0), // battery_full_capacity_mah
       getMetric(telemetry.batteryRemainedCapacity, index, 0), // battery_remained_capacity_mah
       getMetric(telemetry.batteryCurrent, index, 3), // battery_current_a
-      ...emptyDetails,
-      // Messages and Metadata JSON only on first row (time 0)
-      index === 0 ? messagesJson : '',
-      index === 0 ? metadataJson : '',
-    ].map(escapeCsv);
-    return values.join(',');
+    ];
+  };
+  const telemetryByTime = new Map<number, number[]>();
+  const timeOffsetMs = telemetry.timeOffsetMs ?? 0;
+  telemetryTimes.forEach((seconds, index) => {
+    const milliseconds = Math.round(seconds * 1000) + timeOffsetMs;
+    const points = telemetryByTime.get(milliseconds);
+    if (points) points.push(index);
+    else telemetryByTime.set(milliseconds, [index]);
+  });
+  const times = new Set([...telemetryByTime.keys(), ...detailsByTime.keys()]);
+  const isManual = telemetryByTime.size === 0;
+  if (isManual) times.add(0);
+  const manualAltitude = flight.maxAltitude == null ? '' : String(flight.maxAltitude * (isAltImp ? mToFt : 1));
+  const manualValues = [
+    String(flight.homeLat ?? ''),
+    String(flight.homeLon ?? ''),
+    manualAltitude,
+    '0', // distance to home
+    '', '', // height and VPS height
+  ];
+  const rows = [...times].sort((a, b) => a - b).map((milliseconds, rowIndex) => {
+    const manualRow = isManual && milliseconds === 0;
+    const pointIndices = telemetryByTime.get(milliseconds) ?? [];
+    const row = new Array<string>(headers.length).fill('');
+    row[0] = String(milliseconds / 1000);
+    if (manualRow) manualValues.forEach((value, column) => { row[column + 1] = value; });
+    for (const index of pointIndices) {
+      telemetryValues(index).forEach((value, column) => {
+        if (value !== '') row[column + 1] = value;
+      });
+    }
+    if (samples.length) row[indices.get('telemetry_sample')!] = manualRow || pointIndices.length ? '1' : '0';
+    const groups = detailsByTime.get(milliseconds);
+    if (groups) {
+      // A single pack uses the standard columns, including at battery-only timestamps.
+      const battery = !hasMultipleBatteries ? groups.get('battery')?.[0].value : undefined;
+      if (battery) {
+        for (const [field, header] of batteryHeaders) {
+          const index = indices.get(header)!;
+          const value = battery[field];
+          if (row[index] === '' && value != null) {
+            row[index] = csvDetailValue(field === 'temperature' && isTempImp && typeof value === 'number' ? cToF(value) : value);
+          }
+        }
+      }
+      writeCsvDetailCells(row, indices, groups);
+    }
+    if (rowIndex === 0) {
+      row[indices.get('messages')!] = messagesJson;
+      row[indices.get('metadata')!] = metadataJson;
+    }
+    return row.map(escapeCsv).join(',');
   });
 
-  return [headerRow, ...rows, ...detailRows()].join('\n');
+  return [headerRow, ...rows].join('\n');
 }
 
 /**
@@ -560,7 +631,7 @@ export function buildJson(data: FlightDataResponse, unitPrefs?: UnitPreferences)
   
   // Clone the data to avoid mutating the original
   const flight = { ...data.flight };
-  const telemetry = { ...data.telemetry };
+  const { timeOffsetMs: _timeOffsetMs, ...telemetry } = data.telemetry;
   const track = data.track ? data.track.map(p => [...p] as [number, number, number | null]) : [];
   
   // Convert flight metadata if needed

@@ -4,13 +4,13 @@
 //! Detects the format by checking for characteristic headers like
 //! `time_s`, `lat`, `lng`, `alt_m`, `distance_to_home_m`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
 use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::database::Database;
 use crate::flight_details::{DetailSample, FlightDetails, SAMPLE_KINDS};
@@ -147,16 +147,33 @@ impl ColumnMap {
     }
 }
 
-fn parse_detail_row(
+fn detail_timestamp_ms(col_map: &ColumnMap, row: &[&str]) -> Option<i64> {
+    let milliseconds = (col_map.get_f64(row, "time_s")? * 1000.0).round();
+    (milliseconds.is_finite() && milliseconds >= 0.0).then_some(milliseconds as i64)
+}
+
+fn detail_column_group(prefix: &str) -> Option<(&str, u8)> {
+    let (kind, slot) = match prefix.strip_suffix(']') {
+        Some(prefix) => {
+            let (kind, slot) = prefix.rsplit_once('[')?;
+            (kind, slot.parse().ok()?)
+        }
+        None => (prefix, u8::from(prefix == "battery")),
+    };
+    (SAMPLE_KINDS.contains(&kind) && slot <= 2).then_some((kind, slot))
+}
+
+fn csv_detail_value(raw: &str) -> Value {
+    serde_json::from_str(raw).unwrap_or_else(|_| Value::String(raw.into()))
+}
+
+fn parse_separate_detail_row(
     col_map: &ColumnMap,
     row: &[&str],
     kind: &str,
     fields: &[(usize, &str)],
 ) -> Option<DetailSample> {
-    let milliseconds = (col_map.get_f64(row, "time_s")? * 1000.0).round();
-    if !milliseconds.is_finite() || milliseconds < 0.0 {
-        return None;
-    }
+    let timestamp_ms = detail_timestamp_ms(col_map, row)?;
     let slot = col_map
         .get_i32(row, "detail_slot")
         .unwrap_or(i32::from(kind == "battery"));
@@ -170,16 +187,175 @@ fn parse_detail_row(
             if raw.is_empty() {
                 return None;
             }
-            let value = serde_json::from_str(raw).unwrap_or_else(|_| Value::String(raw.into()));
-            Some((field.into(), value))
+            Some((field.into(), csv_detail_value(raw)))
         })
         .collect();
     Some(DetailSample {
         kind: kind.into(),
         slot: slot as u8,
-        timestamp_ms: milliseconds as i64,
+        timestamp_ms,
         value: Value::Object(value),
     })
+}
+
+type DetailFields<'a> = BTreeMap<&'a str, Vec<(usize, &'a str)>>;
+
+const STANDARD_BATTERY_COLUMNS: &[(&str, &str)] = &[
+    ("chargeLevel", "battery_percent"),
+    ("voltage", "battery_voltage_v"),
+    ("current", "battery_current_a"),
+    ("temperature", "battery_temp_c"),
+    ("fullCapacity", "battery_full_capacity_mah"),
+    ("currentCapacity", "battery_remained_capacity_mah"),
+    ("cellVoltages", "cell_voltages"),
+];
+
+fn read_standard_battery_cells(
+    value: &mut Map<String, Value>,
+    col_map: &ColumnMap,
+    row: &[&str],
+    is_temp_imp: bool,
+) {
+    for &(field, column) in STANDARD_BATTERY_COLUMNS {
+        let reading = match field {
+            "cellVoltages" => col_map.get_f64_vec(row, column).map(Value::from),
+            "temperature" if is_temp_imp => col_map
+                .get_f64(row, "battery_temp_f")
+                .map(|fahrenheit| Value::from((fahrenheit - 32.0) * 5.0 / 9.0)),
+            _ => col_map.get_f64(row, column).map(Value::from),
+        };
+        if let Some(reading) = reading {
+            value.entry(field.to_owned()).or_insert(reading);
+        }
+    }
+}
+
+fn parse_merged_detail_row(
+    col_map: &ColumnMap,
+    row: &[&str],
+    fields: &DetailFields<'_>,
+    collect_adsb: bool,
+    is_temp_imp: bool,
+    output: &mut Vec<(Option<u64>, DetailSample)>,
+) {
+    let Some(timestamp_ms) = detail_timestamp_ms(col_map, row) else {
+        return;
+    };
+    let orders: BTreeMap<String, Vec<u64>> = col_map
+        .get_str(row, "detail_order")
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+    let groups = fields.keys().copied().chain(
+        orders
+            .keys()
+            .map(String::as_str)
+            .filter(|prefix| !fields.contains_key(prefix)),
+    );
+    for prefix in groups {
+        let Some((kind, slot)) = detail_column_group(prefix) else {
+            continue;
+        };
+        if kind == "adsb" && !collect_adsb {
+            continue;
+        }
+        let ordinals = orders.get(prefix).map_or(&[][..], Vec::as_slice);
+        let mut observations = vec![Map::new(); ordinals.len().max(1)];
+
+        if let Some(columns) = fields.get(prefix) {
+            for &(column, field) in columns {
+                let Some(raw) = row.get(column).copied().filter(|cell| !cell.is_empty()) else {
+                    continue;
+                };
+                let value = csv_detail_value(raw);
+                if observations.len() == 1 {
+                    observations[0].insert(field.into(), value);
+                    continue;
+                }
+                match value {
+                    Value::Array(values) => {
+                        for (observation, value) in observations.iter_mut().zip(values) {
+                            observation.insert(field.into(), value);
+                        }
+                    }
+                    Value::Object(indexed) => {
+                        for (index, value) in indexed {
+                            let Some(observation) = index
+                                .parse::<usize>()
+                                .ok()
+                                .and_then(|index| observations.get_mut(index))
+                            else {
+                                continue;
+                            };
+                            observation.insert(field.into(), value);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if prefix == "battery"
+            && ordinals.len() == 1
+            && fields.get(prefix).is_none_or(|columns| {
+                !columns.iter().any(|(_, field)| {
+                    STANDARD_BATTERY_COLUMNS.iter().any(|(key, _)| key == field)
+                })
+            })
+        {
+            read_standard_battery_cells(&mut observations[0], col_map, row, is_temp_imp);
+        }
+        for (index, observation) in observations.into_iter().enumerate() {
+            let ordinal = ordinals.get(index).copied();
+            if ordinal.is_some() || !observation.is_empty() {
+                output.push((
+                    ordinal,
+                    DetailSample {
+                        kind: kind.into(),
+                        slot,
+                        timestamp_ms,
+                        value: Value::Object(observation),
+                    },
+                ));
+            }
+        }
+    }
+}
+
+fn merge_single_battery_samples(details: &mut FlightDetails) {
+    let has_multiple_batteries = details.batteries.iter().any(|battery| battery.slot > 1)
+        || details
+            .serials
+            .get("battery2")
+            .and_then(Value::as_str)
+            .is_some_and(|serial| !serial.trim().is_empty())
+        || details.samples.iter().any(|sample| {
+            sample.kind == "battery_total" || (sample.kind == "battery" && sample.slot > 1)
+        });
+    if has_multiple_batteries {
+        return;
+    }
+
+    let mut battery_indices: HashMap<i64, usize> = HashMap::new();
+    let mut merged: Vec<DetailSample> = Vec::with_capacity(details.samples.len());
+    for mut sample in details.samples.drain(..) {
+        if sample.kind == "battery" {
+            sample.slot = 1;
+            if let Some(&index) = battery_indices.get(&sample.timestamp_ms) {
+                if let (Some(previous), Value::Object(readings)) =
+                    (merged[index].value.as_object_mut(), sample.value)
+                {
+                    for (field, reading) in readings {
+                        if !reading.is_null() || !previous.contains_key(&field) {
+                            previous.insert(field, reading);
+                        }
+                    }
+                }
+                continue;
+            }
+            battery_indices.insert(sample.timestamp_ms, merged.len());
+        }
+        merged.push(sample);
+    }
+    details.samples = merged;
 }
 
 /// Open DroneLog CSV Parser
@@ -308,16 +484,19 @@ impl<'a> DroneLogbookParser<'a> {
         let headers = Self::parse_csv_line(header_line.trim_start_matches('\u{feff}'));
         let col_map = ColumnMap::new(&headers);
         let detail_kind_index = col_map.indices.get("detail_kind").copied();
-        let mut detail_fields: HashMap<&str, Vec<(usize, &str)>> = HashMap::new();
-        if detail_kind_index.is_some() {
-            for (index, header) in headers.iter().enumerate() {
-                if let Some((kind, field)) = header.split_once('.') {
-                    if SAMPLE_KINDS.contains(&kind) && (kind != "adsb" || collect_adsb) {
-                        detail_fields.entry(kind).or_default().push((index, field));
+        let has_detail_order = col_map.indices.contains_key("detail_order");
+        let mut detail_fields = DetailFields::new();
+        for (index, header) in headers.iter().enumerate() {
+            if let Some((prefix, field)) = header.split_once('.') {
+                if let Some((kind, _)) = detail_column_group(prefix) {
+                    if kind != "adsb" || collect_adsb {
+                        detail_fields.entry(prefix).or_default().push((index, field));
                     }
                 }
             }
         }
+        let has_merged_details =
+            has_detail_order || (detail_kind_index.is_none() && !detail_fields.is_empty());
 
         // Find metadata and messages column indices
         let metadata_col_idx = headers.iter().position(|h| h.to_lowercase() == "metadata");
@@ -693,17 +872,17 @@ impl<'a> DroneLogbookParser<'a> {
                     *max_speed = speed;
                 }
             }
-            if let Some(alt_raw) =
-                col_map.get_f64(fields, if is_alt_imp { "alt_ft" } else { "alt_m" })
-            {
-                let alt = if is_alt_imp {
-                    alt_raw / 3.28084
+            let altitude_field = |metric, imperial| {
+                if is_alt_imp {
+                    col_map.get_f64(fields, imperial).map(|value| value / 3.28084)
                 } else {
-                    alt_raw
-                };
-                if alt > *max_altitude {
-                    *max_altitude = alt;
+                    col_map.get_f64(fields, metric)
                 }
+            };
+            let legacy_absolute_altitude = altitude_field("altitude_m", "altitude_ft");
+            let altitude = altitude_field("alt_m", "alt_ft").or(legacy_absolute_altitude);
+            if let Some(altitude) = altitude {
+                *max_altitude = max_altitude.max(altitude);
             }
 
             let point = TelemetryPoint {
@@ -712,14 +891,7 @@ impl<'a> DroneLogbookParser<'a> {
                 // Position
                 latitude: lat,
                 longitude: lon,
-                altitude: {
-                    let alt = col_map.get_f64(fields, if is_alt_imp { "alt_ft" } else { "alt_m" });
-                    if is_alt_imp {
-                        alt.map(|v| v / 3.28084)
-                    } else {
-                        alt
-                    }
-                },
+                altitude,
                 height: {
                     let h =
                         col_map.get_f64(fields, if is_alt_imp { "height_ft" } else { "height_m" });
@@ -744,21 +916,7 @@ impl<'a> DroneLogbookParser<'a> {
                         vps
                     }
                 },
-                altitude_abs: {
-                    let alt_abs = col_map.get_f64(
-                        fields,
-                        if is_alt_imp {
-                            "altitude_ft"
-                        } else {
-                            "altitude_m"
-                        },
-                    );
-                    if is_alt_imp {
-                        alt_abs.map(|v| v / 3.28084)
-                    } else {
-                        alt_abs
-                    }
-                },
+                altitude_abs: legacy_absolute_altitude.or(if is_export { altitude } else { None }),
 
                 // Velocity
                 speed: {
@@ -861,11 +1019,24 @@ impl<'a> DroneLogbookParser<'a> {
                 .copied()
                 .filter(|kind| !kind.is_empty())
             {
-                if let Some(columns) = detail_fields.get(kind) {
-                    if let Some(sample) = parse_detail_row(&col_map, &fields, kind, columns) {
-                        column_samples.push(sample);
+                if let Some(columns) = detail_fields.get(kind).filter(|_| SAMPLE_KINDS.contains(&kind)) {
+                    if let Some(sample) = parse_separate_detail_row(&col_map, &fields, kind, columns) {
+                        column_samples.push((None, sample));
                     }
                 }
+                continue;
+            }
+            if has_merged_details {
+                parse_merged_detail_row(
+                    &col_map,
+                    &fields,
+                    &detail_fields,
+                    collect_adsb,
+                    is_temp_imp,
+                    &mut column_samples,
+                );
+            }
+            if col_map.get_bool(&fields, "telemetry_sample") == Some(false) {
                 continue;
             }
 
@@ -891,8 +1062,13 @@ impl<'a> DroneLogbookParser<'a> {
         }
         if !column_samples.is_empty() {
             // Column data takes precedence if a file also contains legacy sample metadata.
-            imported_details.samples = column_samples;
+            if has_detail_order {
+                // Restore the original sample order across the merged, time-sorted rows.
+                column_samples.sort_by_key(|(ordinal, _)| ordinal.unwrap_or(u64::MAX));
+            }
+            imported_details.samples = column_samples.into_iter().map(|(_, sample)| sample).collect();
         }
+        merge_single_battery_samples(&mut imported_details);
         for sample in &imported_details.samples {
             if !imported_details.capabilities.contains(&sample.kind) {
                 imported_details.capabilities.push(sample.kind.clone());

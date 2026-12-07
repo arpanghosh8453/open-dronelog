@@ -316,8 +316,11 @@ pub struct BatteryHealthPoint {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TelemetryData {
-    /// Time axis in seconds from flight start
+    /// Time axis in seconds from the first telemetry sample
     pub time: Vec<f64>,
+    /// Milliseconds from flight start to the first telemetry sample.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_offset_ms: Option<i64>,
     /// Latitude series
     pub latitude: Vec<Option<f64>>,
     /// Longitude series
@@ -469,6 +472,7 @@ impl TelemetryData {
 
         Self {
             time,
+            time_offset_ms: (base_time != 0).then_some(base_time),
             latitude,
             longitude,
             altitude,
@@ -540,6 +544,10 @@ impl TelemetryData {
         let stride = valid.len() / max_points;
         valid.into_iter().step_by(stride.max(1)).collect()
     }
+}
+
+pub(crate) fn round_cell_voltage(volts: f64) -> f64 {
+    (volts * 1000.0).round() / 1000.0
 }
 
 /// Count photo and video capture events from telemetry points.

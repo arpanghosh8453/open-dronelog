@@ -72,7 +72,7 @@ To successfully trace a flight path and calculate statistics, your CSV must cont
 - `time_s`: Timestamp relative to the start of the flight, in decimal seconds (e.g., `1.2`, `1.4`).
 - `lat`: Latitude in decimal degrees.
 - `lng`: Longitude in decimal degrees.
-- `alt_m` (or `alt_ft`): Altitude relative to the takeoff point.
+- `alt_m` (or `alt_ft`): Recorded altitude. Use `height_m` (or `height_ft`) for height relative to takeoff.
 - `distance_to_home_m` (or `distance_to_home_ft`): Straight-line distance between the drone and the recorded home point.
 
 *If an exact value is unknown for a particular row, leave the field empty (e.g. `1.2,45.0,9.0,,10.5`).*
@@ -80,14 +80,18 @@ To successfully trace a flight path and calculate statistics, your CSV must cont
 ### Extended Columns (Optional)
 Including these columns enables the matching charts and telemetry panels in the dashboard:
 - **Velocity**: `speed_ms` (or `speed_mph`), `velocity_x_ms`, `velocity_y_ms`, `velocity_z_ms`
-- **Battery**: `battery_percent`, `battery_voltage_v`, `battery_current_a`, `battery_temp_c` (or `battery_temp_f`), `cell_voltages` (JSON array: `[4.1, 4.1, 4.1]`)
+- **Battery**: `battery_percent`, `battery_voltage_v`, `battery_current_a`, `battery_temp_c` (or `battery_temp_f`), `battery_full_capacity_mah`, `battery_remained_capacity_mah`, and `cell_voltages` (JSON array of individual voltages rounded to 0.001 V)
 - **Orientation**: `pitch_deg`, `roll_deg`, `yaw_deg`
 - **Height (Ultrasonic/VPS)**: `vps_height_m` (or `vps_height_ft`)
 - **Action/State**: `is_photo` (`1` or `0`), `is_video` (`1` or `0`), `flight_mode`
 - **RC Inputs**: `rc_aileron`, `rc_elevator`, `rc_throttle`, `rc_rudder`
 - **Signal**: `satellites`, `rc_signal`
 
-Extended observations use separate rows with `time_s`, `detail_kind`, `detail_slot`, and columns named `kind.field` such as `environment.windSpeed`, `rtk.stdAltitude`, and `adsb.icao`. Extended fields use native metric units. Encode arrays, objects, and text that looks like a number or JSON literal as JSON. Leave unused columns blank. Enable ADS-B collection to import ADS-B rows.
+Extended fields share the `time_s` row with telemetry at the same timestamp. Use columns such as `environment.windSpeed`, `rtk.stdAltitude`, `adsb.icao`, and `battery[2].current`. Set `telemetry_sample` to `0` on rows with only extended observations. Extended fields use native metric units.
+
+Single-battery exports use the shared battery columns for readings the pack and telemetry have in common. Pack-specific columns are available for multi-battery flights.
+
+Exports use `detail_order` to record the original sample indices for each group. When several observations of a group share a timestamp, each field holds a JSON array in that order, or an object keyed by array index for sparse fields. A single observation uses ordinary cell values. Encode arrays, objects, and text that looks like a number or JSON literal as JSON. The importer still reads earlier files with `detail_kind` and `detail_slot` rows. Enable ADS-B collection to import ADS-B observations.
 
 ### Metadata Column (Highly Recommended)
 You can provide flight-level metadata by embedding a JSON string inside the `Metadata` column of your CSV. This string only needs to be present in the **first data row**, and can be left blank for subsequent rows. Open-DroneLog extracts details like the drone model, pilot notes, serial numbers, and tags from this object.

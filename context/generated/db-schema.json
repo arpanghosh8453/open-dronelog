@@ -1,5 +1,5 @@
 {
-  "sourceFingerprint": "3b64fa48577cb4e9901333e3bf95a15df78d7ca06b02d1cf062a589552718c6b",
+  "sourceFingerprint": "858a29b69661f57880feeb843d213cb28a66a15c2c227126c6d6c7c60b875e20",
   "sourceFile": "src-tauri/src/database.rs",
   "tables": [
     {

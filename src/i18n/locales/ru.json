@@ -1024,6 +1024,14 @@
     "recordButton": "Запись видео",
     "playbackButton": "Воспроизведение",
     "flightMode": "Режим полёта · {{mode}}",
+    "gimbalModeChanged": "Режим подвеса изменён · {{mode}}",
+    "gimbalAxisLimit": "Достигнут предел движения оси подвеса · {{axis}}",
+    "gimbalModes": {
+      "Free": "Свободный",
+      "FPV": "FPV",
+      "YawFollow": "Следование по рысканию",
+      "Unknown": "Неизвестный"
+    },
     "c1Button": "C1",
     "c2Button": "C2"
   },

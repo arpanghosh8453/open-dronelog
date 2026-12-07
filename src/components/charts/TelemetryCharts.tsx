@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 import ColorPickerModal from '@/components/dashboard/ColorPickerModal';
 import { useIsMobileRuntime } from '@/hooks/platform/useIsMobileRuntime';
 import { chartFontFamily } from '@/lib/chartTheme';
+import { MapSyncToggle } from './MapSyncToggle';
 
 /** Translation function type for passing to chart builders */
 type TFn = (key: string, options?: any) => string;
@@ -620,7 +621,6 @@ export function TelemetryCharts({ data, unitPrefs, startTime }: TelemetryChartsP
   const locale = useFlightStore((state) => state.locale);
   const timeFormat = useFlightStore((state) => state.timeFormat);
   const mapSyncEnabled = useFlightStore((state) => state.mapSyncEnabled);
-  const setMapSyncEnabled = useFlightStore((state) => state.setMapSyncEnabled);
   const mapReplayProgress = useFlightStore((state) => state.mapReplayProgress);
   const telemetryColors = useFlightStore((state) => state.telemetryColors);
   const setTelemetryColor = useFlightStore((state) => state.setTelemetryColor);
@@ -1017,19 +1017,7 @@ export function TelemetryCharts({ data, unitPrefs, startTime }: TelemetryChartsP
   return (
     <div className="space-y-4">
       <div className="flex justify-start md:justify-end gap-1.5">
-        <button
-          onClick={() => setMapSyncEnabled(!mapSyncEnabled)}
-          className={`text-xs border rounded px-2 py-1 transition-colors ${mapSyncEnabled
-            ? 'text-drone-accent border-drone-accent/50 bg-drone-accent/10'
-            : 'text-gray-400 hover:text-white border-gray-700'
-            }`}
-          title={mapSyncEnabled ? 'Disable map sync' : 'Enable map sync'}
-        >
-          <svg className="w-3.5 h-3.5 inline-block mr-1 -mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
-          </svg>
-          {t('telemetry.mapSync')}
-        </button>
+        <MapSyncToggle />
         <button
           onClick={toggleDragZoom}
           className={`${dragZoomAllowed ? 'inline-block' : 'hidden'} text-xs border rounded px-2 py-1 transition-colors ${dragZoomActive

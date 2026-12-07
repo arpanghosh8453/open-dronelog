@@ -1020,6 +1020,14 @@
     "recordButton": "Registrazione video",
     "playbackButton": "Riproduzione",
     "flightMode": "Modalità di volo · {{mode}}",
+    "gimbalModeChanged": "Modalità del gimbal cambiata · {{mode}}",
+    "gimbalAxisLimit": "Limite dell’asse del gimbal raggiunto · {{axis}}",
+    "gimbalModes": {
+      "Free": "Libero",
+      "FPV": "FPV",
+      "YawFollow": "Inseguimento dell’imbardata",
+      "Unknown": "Sconosciuta"
+    },
     "c1Button": "C1",
     "c2Button": "C2"
   },
