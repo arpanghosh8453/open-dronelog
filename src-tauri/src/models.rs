@@ -211,6 +211,13 @@ pub struct FlightMessage {
     pub message: String,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdsbCollectionSettings {
+    pub enabled: bool,
+    pub managed_by_environment: bool,
+}
+
 /// Response format optimized for ECharts rendering
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

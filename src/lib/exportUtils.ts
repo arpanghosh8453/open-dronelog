@@ -13,11 +13,7 @@ declare const __APP_VERSION__: string;
  * Escape a string value for CSV output
  */
 export function escapeCsv(value: string): string {
-  if (value.includes('"')) value = value.replace(/"/g, '""');
-  if (value.includes(',') || value.includes('\n') || value.includes('\r')) {
-    return `"${value}"`;
-  }
-  return value;
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
 export interface BatteryFlightSummary {
@@ -268,11 +264,19 @@ export function computeDistanceToHomeSeries(telemetry: TelemetryData): (number |
   });
 }
 
-/**
- * Build CSV export string from flight data
- */
+/** Use plain text for names and JSON for structured or ambiguous values. */
+function csvDetailValue(value: unknown): string {
+  if (typeof value === 'string' && value === value.trim() && !/[\r\n]/.test(value)
+      && value !== '' && !/^(?:null|true|false|[-\d"\[{])/.test(value)) {
+    return value;
+  }
+  return JSON.stringify(value) ?? '';
+}
+
+/** Build CSV export string from flight data. */
 export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences): string {
   const { telemetry, flight } = data;
+  const { samples = [], messages: detailMessages, ...detailSummary } = data.details ?? {};
 
   const isDistImp = unitPrefs?.distance === 'imperial';
   const isAltImp = unitPrefs?.altitude === 'imperial';
@@ -288,8 +292,8 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
   const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'unknown';
   const metadata: Record<string, string | number | null | Array<{ tag: string; tag_type: string }> | object> = {
     format: 'Open DroneLog CSV Export',
-    flight_details: data.details ?? null,
-    flight_details_units: 'SI; temperatures Celsius; time milliseconds from flight start',
+    flight_details: data.details ? detailSummary : null,
+    flight_details_units: 'SI units. Temperatures in Celsius. Elapsed time in seconds.',
     app_version: appVersion,
     exported_at: new Date().toISOString(),
     display_name: flight.displayName,
@@ -322,10 +326,11 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
   const metadataJson = JSON.stringify(cleanMetadata);
 
   // Build messages JSON for the first row's messages column
+  const messages = data.messages ?? detailMessages;
   const messagesJson =
-    data.messages && data.messages.length > 0
+    messages && messages.length > 0
       ? JSON.stringify(
-          data.messages.map((m) => ({
+          messages.map((m) => ({
             timestamp_ms: m.timestampMs,
             type: m.messageType,
             message: m.message,
@@ -335,7 +340,7 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
         )
       : '';
 
-  const headers = [
+  const telemetryHeaders = [
     'time_s',
     'lat',
     'lng',
@@ -371,9 +376,30 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
     'flight_mode',
     'battery_full_capacity_mah',
     'battery_remained_capacity_mah',
-    'messages',
-    'metadata',
+    'battery_current_a',
   ];
+
+  // Keep each extended observation at its native time, including multiple at one timestamp.
+  const fields = new Set<string>();
+  for (const sample of samples) {
+    for (const key of Object.keys(sample.value)) fields.add(`${sample.kind}.${key}`);
+  }
+  const detailHeaders = samples.length ? ['detail_kind', 'detail_slot', ...[...fields].sort()] : [];
+  const headers = [...telemetryHeaders, ...detailHeaders, 'messages', 'metadata'];
+  const emptyDetails = detailHeaders.map(() => '');
+  const detailIndices = new Map(detailHeaders.map((key, index) => [key, telemetryHeaders.length + index]));
+  const detailRows = () => samples.map(sample => {
+    const row = new Array<string>(headers.length).fill('');
+    row[0] = String(sample.timestampMs / 1000);
+    row[telemetryHeaders.length] = sample.kind;
+    row[telemetryHeaders.length + 1] = String(sample.slot);
+    for (const [field, value] of Object.entries(sample.value)) {
+      const index = detailIndices.get(`${sample.kind}.${field}`);
+      if (index !== undefined) row[index] = escapeCsv(csvDetailValue(value));
+    }
+    return row.join(',');
+  });
+  const headerRow = headers.map(escapeCsv).join(',');
 
   // Handle manual entries with no telemetry - create single row with home coordinates
   if (!telemetry.time || telemetry.time.length === 0) {
@@ -400,10 +426,12 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
       '', '', '', '', // rc controls
       '', '', '', // is_photo, is_video, flight_mode
       '', '', // battery_full_capacity_mah, battery_remained_capacity_mah
+      '', // battery_current_a
+      ...emptyDetails,
       escapeCsv(messagesJson),
       escapeCsv(metadataJson),
     ].join(',');
-    return [headers.join(','), singleRow].join('\n');
+    return [headerRow, singleRow, ...detailRows()].join('\n');
   }
 
   const trackAligned = data.track.length === telemetry.time.length;
@@ -466,10 +494,8 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
     const lat = track ? track[1] : latSeries[index];
     const lng = track ? track[0] : lngSeries[index];
     const alt = telemetry.altitude?.[index] ?? null;
-    // telemetry.time is in seconds (converted from ms in backend)
-    // Preserve sub-second resolution: 0.0, 0.1, 0.2... for 10Hz data
     const values = [
-      time % 1 === 0 ? String(time) : time.toFixed(1),
+      String(time),
       formatCoord(lat),                              // lat - full precision (DOUBLE)
       formatCoord(lng),                              // lng - full precision (DOUBLE)
       formatNum(!isAltImp ? alt : (alt != null ? alt * mToFt : null), 2),                             // alt_m
@@ -505,6 +531,8 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
       getStrValue(telemetry.flightMode, index),
       getMetric(telemetry.batteryFullCapacity, index, 0), // battery_full_capacity_mah
       getMetric(telemetry.batteryRemainedCapacity, index, 0), // battery_remained_capacity_mah
+      getMetric(telemetry.batteryCurrent, index, 3), // battery_current_a
+      ...emptyDetails,
       // Messages and Metadata JSON only on first row (time 0)
       index === 0 ? messagesJson : '',
       index === 0 ? metadataJson : '',
@@ -512,7 +540,7 @@ export function buildCsv(data: FlightDataResponse, unitPrefs?: UnitPreferences):
     return values.join(',');
   });
 
-  return [headers.join(','), ...rows].join('\n');
+  return [headerRow, ...rows, ...detailRows()].join('\n');
 }
 
 /**

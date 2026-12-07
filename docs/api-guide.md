@@ -143,6 +143,7 @@ The telemetry response includes these arrays (all keyed by index):
 |--------|-------------------|-------------|
 | GET | `/api/settings/smart_tags` | Check if smart tags are enabled. Returns boolean. |
 | POST | `/api/settings/smart_tags` | Set smart tags enabled. Body: `{ enabled: boolean }` |
+| GET / POST | `/api/settings/collect_adsb` | Read or set ADS-B collection for the active profile. POST accepts a JSON boolean. Both return `enabled` and `managedByEnvironment`. |
 | GET | `/api/settings/enabled_tag_types` | Get list of enabled smart tag types. |
 | POST | `/api/settings/enabled_tag_types` | Set enabled tag types. Body: `{ types: string[] }` |
 | GET | `/api/settings/value?key={key}` | Get a profile-scoped value from the DB `settings` table. Returns `{ value: string \| null }`. |
@@ -168,6 +169,8 @@ The telemetry response includes these arrays (all keyed by index):
 | `remove_api_key` | - | Remove API key |
 | `get_keep_upload_settings` | - | Get keep uploaded files settings |
 | `set_keep_upload_settings` | `enabled: bool, folder_path: Option<String>` | Set keep files settings |
+| `get_adsb_collection_settings` | - | Read the profile's ADS-B collection setting |
+| `set_adsb_collection_settings` | `enabled: bool` | Save the profile's ADS-B collection setting |
 
 ---
 

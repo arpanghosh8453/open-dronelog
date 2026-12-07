@@ -756,6 +756,26 @@ export async function setKeepUploadSettings(enabled: boolean, folderPath?: strin
   }) as Promise<KeepUploadSettings>;
 }
 
+export interface AdsbCollectionSettings {
+  enabled: boolean;
+  managedByEnvironment: boolean;
+}
+
+export async function getAdsbCollectionSettings(): Promise<AdsbCollectionSettings> {
+  if (isWeb) return fetchJson<AdsbCollectionSettings>('/settings/collect_adsb');
+  const invoke = await getTauriInvoke();
+  return invoke('get_adsb_collection_settings') as Promise<AdsbCollectionSettings>;
+}
+
+export async function setAdsbCollectionSettings(enabled: boolean): Promise<AdsbCollectionSettings> {
+  if (isWeb) return fetchJson<AdsbCollectionSettings>('/settings/collect_adsb', {
+    method: 'POST',
+    body: JSON.stringify(enabled),
+  });
+  const invoke = await getTauriInvoke();
+  return invoke('set_adsb_collection_settings', { enabled }) as Promise<AdsbCollectionSettings>;
+}
+
 // ============================================================================
 // File helpers for web mode (replacing Tauri dialog/fs plugins)
 // ============================================================================

@@ -2,7 +2,7 @@
  * Settings modal for API key configuration
  */
 
-import { useState, useEffect, useRef, useTransition } from 'react';
+import { useState, useEffect, useId, useRef, useTransition } from 'react';
 import { useTranslation } from 'react-i18next';
 import { sha256 } from 'js-sha256';
 import * as api from '@/lib/api';
@@ -34,6 +34,37 @@ interface SyncBlacklistEntryUi {
   isPresentInSyncFolder: boolean;
 }
 
+function SettingsSwitch({ label, checked, onClick, disabled, descriptionId }: {
+  label: string;
+  checked: boolean;
+  onClick: () => void;
+  disabled?: boolean;
+  descriptionId?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-describedby={descriptionId}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex items-center gap-3 text-left text-[0.85rem] text-gray-300 disabled:opacity-60"
+    >
+      <span
+        aria-hidden="true"
+        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-all ${checked
+          ? 'bg-drone-primary/90 border-drone-primary'
+          : 'bg-drone-surface border-gray-600 toggle-track-off'
+          }`}
+      >
+        <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-4' : 'translate-x-1'}`} />
+      </span>
+      <span>{label}</span>
+    </button>
+  );
+}
+
 export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const { t } = useTranslation();
   const webMode = isWebMode();
@@ -63,6 +94,9 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const [tagTypeSearch, setTagTypeSearch] = useState('');
   const tagTypeDropdownRef = useRef<HTMLDivElement>(null);
   const [keepUploadSettings, setKeepUploadSettingsState] = useState<KeepUploadSettings | null>(null);
+  const [adsbCollection, setAdsbCollection] = useState<api.AdsbCollectionSettings | null>(null);
+  const [savingAdsbCollection, setSavingAdsbCollection] = useState(false);
+  const adsbDescriptionId = useId();
 
   // Profile password management state
   const [pwCurrent, setPwCurrent] = useState('');
@@ -225,6 +259,18 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
       })();
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    setAdsbCollection(null);
+    api.getAdsbCollectionSettings()
+      .then(settings => { if (active) setAdsbCollection(settings); })
+      .catch(() => {
+        if (active) setMessage({ type: 'error', text: t('settings.adsbCollectionError') });
+      });
+    return () => { active = false; };
+  }, [isOpen, activeProfile, t]);
 
   // Auto-dismiss messages after 5 seconds
   useEffect(() => {
@@ -1621,8 +1667,9 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                 {!isWebMode() && keepUploadSettings && (
                   <div className="mt-4 pt-4 border-t border-gray-700">
                     <div className="flex items-center justify-between gap-3">
-                      <button
-                        type="button"
+                      <SettingsSwitch
+                        label={t('settings.keepUploadedFiles')}
+                        checked={keepUploadSettings.enabled}
                         onClick={async () => {
                           try {
                             const newEnabled = !keepUploadSettings.enabled;
@@ -1636,22 +1683,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                             });
                           }
                         }}
-                        className="flex items-center gap-3 text-[0.85rem] text-gray-300"
-                        aria-pressed={keepUploadSettings.enabled}
-                      >
-                        <span
-                          className={`relative inline-flex h-5 w-9 items-center rounded-full border transition-all ${keepUploadSettings.enabled
-                            ? 'bg-drone-primary/90 border-drone-primary'
-                            : 'bg-drone-surface border-gray-600 toggle-track-off'
-                            }`}
-                        >
-                          <span
-                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${keepUploadSettings.enabled ? 'translate-x-4' : 'translate-x-1'
-                              }`}
-                          />
-                        </span>
-                        <span>{t('settings.keepUploadedFiles')}</span>
-                      </button>
+                      />
                       <button
                         type="button"
                         onClick={async () => {
@@ -1705,6 +1737,31 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                     )}
                   </div>
                 )}
+                <div className="mt-4">
+                  <SettingsSwitch
+                    label={t('settings.collectAdsbData')}
+                    checked={adsbCollection?.enabled ?? false}
+                    disabled={!adsbCollection || adsbCollection.managedByEnvironment || savingAdsbCollection}
+                    descriptionId={adsbCollection?.managedByEnvironment ? adsbDescriptionId : undefined}
+                    onClick={async () => {
+                      if (!adsbCollection) return;
+                      setSavingAdsbCollection(true);
+                      try {
+                        const settings = await api.setAdsbCollectionSettings(!adsbCollection.enabled);
+                        if (useFlightStore.getState().activeProfile === activeProfile) setAdsbCollection(settings);
+                      } catch {
+                        setMessage({ type: 'error', text: t('settings.adsbCollectionError') });
+                      } finally {
+                        setSavingAdsbCollection(false);
+                      }
+                    }}
+                  />
+                  {adsbCollection?.managedByEnvironment && (
+                    <p id={adsbDescriptionId} className="mt-1 text-xs text-gray-500">
+                      {t('settings.adsbManagedByEnvironment', { variable: 'COLLECT_ADB_B_DATA' })}
+                    </p>
+                  )}
+                </div>
               </div>
 
               {/* Backup & Restore */}

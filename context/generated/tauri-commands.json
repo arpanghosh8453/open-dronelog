@@ -1,5 +1,5 @@
 {
-  "sourceFingerprint": "217ec4901dce8fb7e270c0b744389662d78f14914cc6599287b8bf8873968049",
+  "sourceFingerprint": "66b8cc39ec3a9fc46187c950094d62141919825d639e2ece0ca8f9a0756c0466",
   "sourceFile": "src/lib/api.ts",
   "commands": [
     "add_flight_tag",
@@ -18,6 +18,7 @@
     "export_backup",
     "export_backup_bytes",
     "get_active_profile",
+    "get_adsb_collection_settings",
     "get_all_tags",
     "get_allowed_log_extensions",
     "get_api_key_type",
@@ -55,6 +56,7 @@
     "remove_from_sync_blacklist",
     "remove_profile_password",
     "remove_supporter_badge",
+    "set_adsb_collection_settings",
     "set_api_key",
     "set_auto_logout",
     "set_enabled_tag_types",

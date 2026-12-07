@@ -8,6 +8,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 
+pub const SAMPLE_KINDS: &[&str] = &[
+    "battery",
+    "battery_total",
+    "rtk",
+    "adsb",
+    "environment",
+    "control",
+    "vision",
+];
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BatteryInfo {
@@ -75,16 +85,7 @@ impl FlightDetails {
         if self.samples.iter().any(|s| {
             !s.value.is_object()
                 || s.timestamp_ms < 0
-                || ![
-                    "battery",
-                    "battery_total",
-                    "rtk",
-                    "adsb",
-                    "environment",
-                    "control",
-                    "vision",
-                ]
-                .contains(&s.kind.as_str())
+                || !SAMPLE_KINDS.contains(&s.kind.as_str())
                 || s.slot > 2
         }) {
             return Err("Invalid flight-detail sample".into());
@@ -171,7 +172,7 @@ fn message_event(
     });
 }
 
-pub fn extract(records: &[Record], frames: &[Frame]) -> FlightDetails {
+pub fn extract(records: &[Record], frames: &[Frame], collect_adsb: bool) -> FlightDetails {
     let mut out = FlightDetails {
         parser_version: Some("0.8.0".into()),
         ..Default::default()
@@ -242,6 +243,7 @@ pub fn extract(records: &[Record], frames: &[Frame]) -> FlightDetails {
                 previous_rth_obstacle = rth_obstacle;
                 continue;
             }
+            Record::ADSBFlightData(_) if !collect_adsb => continue,
             Record::SmartBatteryGroup(_)
             | Record::RTKDifference(_)
             | Record::ADSBFlightData(_)

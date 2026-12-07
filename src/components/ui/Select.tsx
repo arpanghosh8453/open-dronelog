@@ -4,6 +4,7 @@
  */
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 export interface SelectOption {
   value: string;
@@ -16,15 +17,19 @@ interface SelectProps {
   options: SelectOption[];
   className?: string;
   listMaxHeight?: string;
+  id?: string;
+  disabled?: boolean;
 }
 
-export function Select({ value, onChange, options, className = '', listMaxHeight = 'max-h-48' }: SelectProps) {
+export function Select({ value, onChange, options, className = '', listMaxHeight = 'max-h-48', id, disabled }: SelectProps) {
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const selectedLabel = options.find((o) => o.value === value)?.label ?? value;
 
   const close = useCallback(() => {
@@ -32,6 +37,11 @@ export function Select({ value, onChange, options, className = '', listMaxHeight
     setSearch('');
     setHighlightedIndex(-1);
   }, []);
+  const select = useCallback((value: string) => {
+    onChange(value);
+    close();
+    triggerRef.current?.focus({ preventScroll: true });
+  }, [onChange, close]);
 
   // Filtered options based on search term
   const filteredOptions = useMemo(() => {
@@ -56,7 +66,10 @@ export function Select({ value, onChange, options, className = '', listMaxHeight
   useEffect(() => {
     if (!isOpen) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape') {
+        close();
+        triggerRef.current?.focus({ preventScroll: true });
+      }
     };
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
@@ -66,16 +79,13 @@ export function Select({ value, onChange, options, className = '', listMaxHeight
   useEffect(() => {
     if (isOpen) {
       // Small delay to let the DOM render
-      requestAnimationFrame(() => {
-        inputRef.current?.focus();
+      const frame = requestAnimationFrame(() => {
+        inputRef.current?.focus({ preventScroll: true });
         // Set initial highlighted index to current value
         const currentIdx = filteredOptions.findIndex(o => o.value === value);
         setHighlightedIndex(currentIdx >= 0 ? currentIdx : 0);
-        if (listRef.current) {
-          const active = listRef.current.querySelector('[data-active="true"]');
-          if (active) active.scrollIntoView({ block: 'nearest' });
-        }
       });
+      return () => cancelAnimationFrame(frame);
     }
   }, [isOpen]);
 
@@ -89,9 +99,14 @@ export function Select({ value, onChange, options, className = '', listMaxHeight
   // Scroll highlighted item into view
   useEffect(() => {
     if (isOpen && highlightedIndex >= 0 && listRef.current) {
-      const items = listRef.current.querySelectorAll('[data-option]');
-      const item = items[highlightedIndex];
-      if (item) item.scrollIntoView({ block: 'nearest' });
+      const list = listRef.current;
+      const item = list.querySelectorAll('[data-option]')[highlightedIndex];
+      if (item) {
+        const bounds = list.getBoundingClientRect();
+        const option = item.getBoundingClientRect();
+        if (option.top < bounds.top) list.scrollTop += option.top - bounds.top;
+        else if (option.bottom > bounds.bottom) list.scrollTop += option.bottom - bounds.bottom;
+      }
     }
   }, [highlightedIndex, isOpen]);
 
@@ -114,8 +129,7 @@ export function Select({ value, onChange, options, className = '', listMaxHeight
       case 'Enter':
         e.preventDefault();
         if (highlightedIndex >= 0 && filteredOptions[highlightedIndex]) {
-          onChange(filteredOptions[highlightedIndex].value);
-          close();
+          select(filteredOptions[highlightedIndex].value);
         }
         break;
       case 'Escape':
@@ -123,13 +137,17 @@ export function Select({ value, onChange, options, className = '', listMaxHeight
         close();
         break;
     }
-  }, [isOpen, highlightedIndex, filteredOptions, onChange, close]);
+  }, [isOpen, highlightedIndex, filteredOptions, select, close]);
 
   return (
     <div ref={containerRef} className={`relative ${className}`}>
       {/* Trigger button */}
       <button
+        ref={triggerRef}
+        id={id}
         type="button"
+        disabled={disabled}
+        aria-expanded={isOpen}
         onClick={() => setIsOpen((o) => !o)}
         className="themed-select-trigger w-full text-left flex items-center justify-between"
       >
@@ -155,24 +173,22 @@ export function Select({ value, onChange, options, className = '', listMaxHeight
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Type to filter…"
+              aria-label={t('chat.filterOptions')}
+              placeholder={t('chat.filterOptions')}
               className="w-full bg-transparent text-sm text-gray-200 placeholder-gray-500 outline-none"
             />
           </div>
           {/* Options list */}
           <div ref={listRef} className={`${listMaxHeight} overflow-y-scroll`}>
             {filteredOptions.length === 0 ? (
-              <div className="px-3 py-2 text-xs text-gray-500 italic">No matches</div>
+              <div className="px-3 py-2 text-xs text-gray-500 italic">{t('chat.noOptions')}</div>
             ) : (
               filteredOptions.map((opt, index) => (
                 <div
                   key={opt.value}
                   data-option
                   data-active={opt.value === value}
-                  onClick={() => {
-                    onChange(opt.value);
-                    close();
-                  }}
+                  onClick={() => select(opt.value)}
                   onMouseEnter={() => setHighlightedIndex(index)}
                   className={`themed-select-option cursor-pointer px-3 py-1.5 text-sm truncate
                     ${opt.value === value ? 'font-medium' : ''}

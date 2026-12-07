@@ -1144,6 +1144,11 @@ impl<'a> LogParser<'a> {
         parser: &std::sync::Arc<DJILog>,
         file_hash: &str,
     ) -> Result<(Vec<Frame>, bool, ComponentSerials), ParserError> {
+        let collect_adsb = self
+            .db
+            .adsb_collection_settings()
+            .map_err(|e| ParserError::Parse(e.to_string()))?
+            .enabled;
         // Version 13+ requires keychains for decryption
         let (keychains, used_djifly_fallback) = if parser.version >= 13 {
             // First check database cache
@@ -1207,7 +1212,8 @@ impl<'a> LogParser<'a> {
 
                     let frames = records_to_frames(&records, parser_ref.details.clone());
 
-                    comp_serials.details = crate::flight_details::extract(&records, &frames);
+                    comp_serials.details =
+                        crate::flight_details::extract(&records, &frames, collect_adsb);
                     if let Some(b) = comp_serials.details.batteries.first() {
                         if comp_serials.details.batteries.len() > 1 {
                             // A missing physical-pack value must not inherit another pack's

@@ -1,8 +1,8 @@
 {
   "sourceFingerprints": {
-    "readmeEnvVars": "134de6a159c92e98a45fce58b0e9f60fed0379e67bd37475c61075c51cfec73c",
-    "composeEnvVars": "5a9eb984754e18375238f88361036e9a6bf97860cbb6e91c1ad9d8c4a0c490af",
-    "composeBuildEnvVars": "5a9eb984754e18375238f88361036e9a6bf97860cbb6e91c1ad9d8c4a0c490af"
+    "readmeEnvVars": "99f6b9866792c6678b00367dacea6dcf028ae6e31a7406dde0e1a7dfd16366e2",
+    "composeEnvVars": "b61d21bcf96c236ff5b4954bd201092cdabcc73f97c0eae307cc7918de151d25",
+    "composeBuildEnvVars": "b61d21bcf96c236ff5b4954bd201092cdabcc73f97c0eae307cc7918de151d25"
   },
   "sources": [
     "README.md",
@@ -11,6 +11,7 @@
   ],
   "variables": [
     "CHAT_ALLOW_PRIVATE_PROVIDERS",
+    "COLLECT_ADB_B_DATA",
     "DATA_DIR",
     "DEFAULT_PROFILE_PASSWORD",
     "DJI_API_KEY",

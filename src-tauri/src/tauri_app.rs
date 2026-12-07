@@ -1426,6 +1426,29 @@ pub async fn set_keep_upload_settings(
 }
 
 #[tauri::command]
+pub async fn get_adsb_collection_settings(
+    state: State<'_, AppState>,
+) -> Result<crate::models::AdsbCollectionSettings, String> {
+    state
+        .db_authenticated()?
+        .run_blocking(Database::adsb_collection_settings)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn set_adsb_collection_settings(
+    enabled: bool,
+    state: State<'_, AppState>,
+) -> Result<crate::models::AdsbCollectionSettings, String> {
+    state
+        .db_authenticated()?
+        .run_blocking(move |db| db.set_adsb_collection_settings(enabled))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn get_auto_logout(state: State<'_, AppState>) -> Result<bool, String> {
     let config = crate::models::load_profile_config(&state.config_path());
     Ok(config
@@ -2102,6 +2125,8 @@ pub fn run() {
             set_enabled_tag_types,
             get_keep_upload_settings,
             set_keep_upload_settings,
+            get_adsb_collection_settings,
+            set_adsb_collection_settings,
             get_auto_logout,
             set_auto_logout,
             unlock_profile,

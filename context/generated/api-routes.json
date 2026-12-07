@@ -1,5 +1,5 @@
 {
-  "sourceFingerprint": "59896e1757c42fba11cd714a8cb6892edd9229c094ee74480064741f2cc823ef",
+  "sourceFingerprint": "52bb84636819097ab01ff627bf98bab6a748da39935abe1acdeeb65d8f2a4a43",
   "sourceFile": "src-tauri/src/server.rs",
   "routes": [
     {
@@ -121,6 +121,16 @@
       "path": "/api/settings/smart_tags",
       "method": "POST",
       "handler": "set_smart_tags_enabled"
+    },
+    {
+      "path": "/api/settings/collect_adsb",
+      "method": "GET",
+      "handler": "get_adsb_collection_settings"
+    },
+    {
+      "path": "/api/settings/collect_adsb",
+      "method": "POST",
+      "handler": "set_adsb_collection_settings"
     },
     {
       "path": "/api/settings/enabled_tag_types",

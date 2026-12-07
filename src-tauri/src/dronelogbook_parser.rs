@@ -10,8 +10,10 @@ use std::io::{BufRead, BufReader};
 use std::path::Path;
 
 use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
+use serde_json::Value;
 
 use crate::database::Database;
+use crate::flight_details::{DetailSample, FlightDetails, SAMPLE_KINDS};
 use crate::models::{FlightMessage, FlightMetadata, FlightStats, TelemetryPoint};
 use crate::parser::{LogParser, ParseResult, ParserError};
 
@@ -145,6 +147,41 @@ impl ColumnMap {
     }
 }
 
+fn parse_detail_row(
+    col_map: &ColumnMap,
+    row: &[&str],
+    kind: &str,
+    fields: &[(usize, &str)],
+) -> Option<DetailSample> {
+    let milliseconds = (col_map.get_f64(row, "time_s")? * 1000.0).round();
+    if !milliseconds.is_finite() || milliseconds < 0.0 {
+        return None;
+    }
+    let slot = col_map
+        .get_i32(row, "detail_slot")
+        .unwrap_or(i32::from(kind == "battery"));
+    if !(0..=2).contains(&slot) {
+        return None;
+    }
+    let value = fields
+        .iter()
+        .filter_map(|&(index, field)| {
+            let raw = *row.get(index)?;
+            if raw.is_empty() {
+                return None;
+            }
+            let value = serde_json::from_str(raw).unwrap_or_else(|_| Value::String(raw.into()));
+            Some((field.into(), value))
+        })
+        .collect();
+    Some(DetailSample {
+        kind: kind.into(),
+        slot: slot as u8,
+        timestamp_ms: milliseconds as i64,
+        value: Value::Object(value),
+    })
+}
+
 /// Open DroneLog CSV Parser
 pub struct DroneLogbookParser<'a> {
     db: &'a Database,
@@ -237,6 +274,11 @@ impl<'a> DroneLogbookParser<'a> {
         let parse_start = std::time::Instant::now();
         log::info!("Parsing Open DroneLog CSV file: {:?}", file_path);
 
+        let collect_adsb = self
+            .db
+            .adsb_collection_settings()
+            .map_err(|e| ParserError::Parse(e.to_string()))?
+            .enabled;
         let file = File::open(file_path)?;
         let reader = BufReader::new(file);
         let mut lines = reader.lines();
@@ -263,11 +305,19 @@ impl<'a> DroneLogbookParser<'a> {
         let header_line = header_line
             .ok_or_else(|| ParserError::Parse("No header line found in CSV file".to_string()))?;
 
-        let headers: Vec<String> = header_line
-            .split(',')
-            .map(|s| s.trim().to_string())
-            .collect();
+        let headers = Self::parse_csv_line(header_line.trim_start_matches('\u{feff}'));
         let col_map = ColumnMap::new(&headers);
+        let detail_kind_index = col_map.indices.get("detail_kind").copied();
+        let mut detail_fields: HashMap<&str, Vec<(usize, &str)>> = HashMap::new();
+        if detail_kind_index.is_some() {
+            for (index, header) in headers.iter().enumerate() {
+                if let Some((kind, field)) = header.split_once('.') {
+                    if SAMPLE_KINDS.contains(&kind) && (kind != "adsb" || collect_adsb) {
+                        detail_fields.entry(kind).or_default().push((index, field));
+                    }
+                }
+            }
+        }
 
         // Find metadata and messages column indices
         let metadata_col_idx = headers.iter().position(|h| h.to_lowercase() == "metadata");
@@ -305,7 +355,7 @@ impl<'a> DroneLogbookParser<'a> {
         let mut is_temp_imp = headers.iter().any(|h| h.to_lowercase() == "battery_temp_f");
 
         // Parse first data row to extract metadata JSON and messages from their columns
-        let mut imported_details = crate::flight_details::FlightDetails::default();
+        let mut imported_details = FlightDetails::default();
         let mut metadata_map: HashMap<String, String> = HashMap::new();
         let mut first_row_line: Option<String> = None;
         let mut imported_auto_tags: Vec<String> = Vec::new();
@@ -331,38 +381,26 @@ impl<'a> DroneLogbookParser<'a> {
                     meta_idx
                 );
                 if let Some(meta_json) = fields.get(meta_idx) {
-                    log::debug!(
-                        "Metadata JSON field (len={}): {:?}",
-                        meta_json.len(),
-                        if meta_json.len() > 200 {
-                            &meta_json[..200]
-                        } else {
-                            meta_json
-                        }
-                    );
+                    log::debug!("Metadata JSON field size: {} bytes", meta_json.len());
                     if !meta_json.is_empty() {
                         // Parse JSON metadata
                         match serde_json::from_str::<serde_json::Value>(meta_json) {
-                            Ok(json_val) => {
-                                if let Some(obj) = json_val.as_object() {
-                                    for (key, val) in obj {
-                                        if key == "flight_details" {
-                                            if val.is_null() {
-                                                continue;
-                                            }
-                                            imported_details = serde_json::from_value(val.clone())
-                                                .map_err(|e| {
-                                                    ParserError::Parse(format!(
-                                                        "Invalid flight detail metadata: {}",
-                                                        e
-                                                    ))
-                                                })?;
-                                            imported_details
-                                                .validate()
-                                                .map_err(ParserError::Parse)?;
-                                            continue;
+                            Ok(mut json_val) => {
+                                if let Some(obj) = json_val.as_object_mut() {
+                                    if let Some(details) =
+                                        obj.remove("flight_details").filter(|v| !v.is_null())
+                                    {
+                                        imported_details = serde_json::from_value(details)
+                                            .map_err(|e| {
+                                                ParserError::Parse(format!("Invalid flight detail metadata: {e}"))
+                                            })?;
+                                        if !collect_adsb {
+                                            imported_details.samples.retain(|sample| sample.kind != "adsb");
+                                            imported_details.capabilities.retain(|kind| kind != "adsb");
                                         }
-
+                                        imported_details.validate().map_err(ParserError::Parse)?;
+                                    }
+                                    for (key, val) in obj {
                                         // Handle tags array separately
                                         if key == "tags" {
                                             if let Some(tags_arr) = val.as_array() {
@@ -585,6 +623,10 @@ impl<'a> DroneLogbookParser<'a> {
 
         // Parse data rows
         let mut points = Vec::new();
+        let mut column_samples = Vec::new();
+        let is_export = metadata_map
+            .get("format")
+            .is_some_and(|format| format == "Open DroneLog CSV Export");
         let mut first_valid_time_s: Option<f64> = None;
         let mut last_valid_time_s: Option<f64> = None;
 
@@ -612,7 +654,7 @@ impl<'a> DroneLogbookParser<'a> {
          -> Option<TelemetryPoint> {
             // Get time in seconds and convert to milliseconds
             let time_s = col_map.get_f64(fields, "time_s");
-            let timestamp_ms = time_s.map(|t| (t * 1000.0) as i64).unwrap_or(0);
+            let timestamp_ms = time_s.map(|t| (t * 1000.0).round() as i64).unwrap_or(0);
 
             // Track first/last valid time
             if let Some(t) = time_s {
@@ -749,7 +791,7 @@ impl<'a> DroneLogbookParser<'a> {
                 // Power
                 battery_percent: col_map.get_i32(fields, "battery_percent"),
                 battery_voltage: col_map.get_f64(fields, "battery_voltage_v"),
-                battery_current: None, // Not in our CSV export
+                battery_current: col_map.get_f64(fields, "battery_current_a"),
                 battery_temp: {
                     let temp = col_map.get_f64(
                         fields,
@@ -790,38 +832,16 @@ impl<'a> DroneLogbookParser<'a> {
                 battery_remained_capacity: col_map.get_f64(fields, "battery_remained_capacity_mah"),
             };
 
-            if point.latitude.is_some() && point.longitude.is_some() {
+            if (point.latitude.is_some() && point.longitude.is_some())
+                || (is_export && time_s.is_some_and(f64::is_finite))
+            {
                 Some(point)
             } else {
                 None
             }
         };
 
-        // Process the first row (which we already read for metadata)
-        if let Some(ref first_line) = first_row_line {
-            let fields_owned = Self::parse_csv_line(first_line);
-            let fields: Vec<&str> = fields_owned.iter().map(String::as_str).collect();
-            if fields.len() >= headers.len() / 2 {
-                if let Some(point) = parse_row(
-                    &fields,
-                    &col_map,
-                    &mut first_valid_time_s,
-                    &mut last_valid_time_s,
-                    &mut prev_lat,
-                    &mut prev_lon,
-                    &mut home_lat,
-                    &mut home_lon,
-                    &mut max_speed,
-                    &mut max_altitude,
-                    &mut total_distance,
-                ) {
-                    points.push(point);
-                }
-            }
-        }
-
-        // Process remaining lines
-        for line_result in lines {
+        for line_result in first_row_line.into_iter().map(Ok).chain(lines) {
             let line = match line_result {
                 Ok(l) => l,
                 Err(e) => {
@@ -836,8 +856,16 @@ impl<'a> DroneLogbookParser<'a> {
 
             let fields_owned = Self::parse_csv_line(&line);
             let fields: Vec<&str> = fields_owned.iter().map(String::as_str).collect();
-            if fields.len() < headers.len() / 2 {
-                // Skip rows with too few fields
+            if let Some(kind) = detail_kind_index
+                .and_then(|index| fields.get(index))
+                .copied()
+                .filter(|kind| !kind.is_empty())
+            {
+                if let Some(columns) = detail_fields.get(kind) {
+                    if let Some(sample) = parse_detail_row(&col_map, &fields, kind, columns) {
+                        column_samples.push(sample);
+                    }
+                }
                 continue;
             }
 
@@ -860,6 +888,15 @@ impl<'a> DroneLogbookParser<'a> {
 
         if points.is_empty() {
             return Err(ParserError::NoTelemetryData);
+        }
+        if !column_samples.is_empty() {
+            // Column data takes precedence if a file also contains legacy sample metadata.
+            imported_details.samples = column_samples;
+        }
+        for sample in &imported_details.samples {
+            if !imported_details.capabilities.contains(&sample.kind) {
+                imported_details.capabilities.push(sample.kind.clone());
+            }
         }
 
         // Calculate duration from time values, fallback to metadata duration for manual entries

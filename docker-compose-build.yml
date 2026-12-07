@@ -24,6 +24,8 @@ services:
       # - CHAT_ALLOW_PRIVATE_PROVIDERS=true
       - RUST_LOG=DEBUG
       - KEEP_UPLOADED_FILES=true
+      # Set to true to collect ADS-B observations from new imports.
+      # - COLLECT_ADB_B_DATA=false
       # Obtain a key at https://developer.dji.com/user (see README for details).
       # - DJI_API_KEY=your_api_key_here
       # Uncomment to enable automatic sync from mounted folder

@@ -80,12 +80,14 @@ To successfully trace a flight path and calculate statistics, your CSV must cont
 ### Extended Columns (Optional)
 Including these columns enables the matching charts and telemetry panels in the dashboard:
 - **Velocity**: `speed_ms` (or `speed_mph`), `velocity_x_ms`, `velocity_y_ms`, `velocity_z_ms`
-- **Battery**: `battery_percent`, `battery_voltage_v`, `battery_temp_c` (or `battery_temp_f`), `cell_voltages` (JSON array: `[4.1, 4.1, 4.1]`)
+- **Battery**: `battery_percent`, `battery_voltage_v`, `battery_current_a`, `battery_temp_c` (or `battery_temp_f`), `cell_voltages` (JSON array: `[4.1, 4.1, 4.1]`)
 - **Orientation**: `pitch_deg`, `roll_deg`, `yaw_deg`
 - **Height (Ultrasonic/VPS)**: `vps_height_m` (or `vps_height_ft`)
 - **Action/State**: `is_photo` (`1` or `0`), `is_video` (`1` or `0`), `flight_mode`
 - **RC Inputs**: `rc_aileron`, `rc_elevator`, `rc_throttle`, `rc_rudder`
 - **Signal**: `satellites`, `rc_signal`
+
+Extended observations use separate rows with `time_s`, `detail_kind`, `detail_slot`, and columns named `kind.field` such as `environment.windSpeed`, `rtk.stdAltitude`, and `adsb.icao`. Extended fields use native metric units. Encode arrays, objects, and text that looks like a number or JSON literal as JSON. Leave unused columns blank. Enable ADS-B collection to import ADS-B rows.
 
 ### Metadata Column (Highly Recommended)
 You can provide flight-level metadata by embedding a JSON string inside the `Metadata` column of your CSV. This string only needs to be present in the **first data row**, and can be left blank for subsequent rows. Open-DroneLog extracts details like the drone model, pilot notes, serial numbers, and tags from this object.

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LineSeriesOption } from 'echarts';
 import { FiRadio } from 'react-icons/fi';
@@ -7,6 +7,7 @@ import { flightDetailUnit } from '@/lib/flightDetailUnits';
 import { getFieldData, getFieldDef, getFieldUnit, resolveUnitForField, TELEMETRY_FIELDS } from '@/lib/telemetryFields';
 import type { UnitPreferences } from '@/lib/utils';
 import { useFlightStore } from '@/stores/flightStore';
+import { Select } from '@/components/ui/Select';
 import type { BatteryInfo, DetailSample, FlightDataResponse, TelemetryData } from '@/types';
 import { AdsbDialog, detailNumber } from './AdsbDialog';
 import { EquipmentDetails } from './EquipmentDetails';
@@ -150,11 +151,14 @@ function telemetrySeries(
 interface FlightDetailsPanelProps {
   data: FlightDataResponse;
   onOpenFlight: (id: number) => void;
+  flightScrollRef: RefObject<HTMLDivElement>;
 }
 
-export function FlightDetailsPanel({ data, onOpenFlight }: FlightDetailsPanelProps) {
+export function FlightDetailsPanel({ data, onOpenFlight, flightScrollRef }: FlightDetailsPanelProps) {
   const { t } = useTranslation();
   const id = useId();
+  const panelRef = useRef<HTMLElement>(null);
+  const [minimumHeight, setMinimumHeight] = useState<number>();
   const { details, flight, telemetry } = data;
   const packs = details?.batteries.length ? details.batteries : flight.batteries ?? [];
   const legacyPack: BatteryInfo | null = flight.batterySerial || flight.cycleCount != null || flight.batteryLife != null
@@ -253,11 +257,19 @@ export function FlightDetailsPanel({ data, onOpenFlight }: FlightDetailsPanelPro
   const batteries = batteryOptions.filter(battery => slot === 0 || battery.slot === slot);
   const rtkSample = kind === 'rtk' && mapSyncEnabled && detailRows
     ? latestSampleAt(detailRows, replayTime * 1000) : undefined;
+  const preserveScrollPosition = () => {
+    const scroller = flightScrollRef.current;
+    const panel = panelRef.current;
+    if (!panel || !scroller) return;
+    // Keep the current scroll offset reachable when the next category is shorter.
+    const remaining = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+    setMinimumHeight(Math.max(0, Math.ceil(panel.getBoundingClientRect().height - remaining)));
+  };
 
   if (!telemetry.time.length && !details?.parserVersion && !details?.capabilities.length) return null;
 
   return (
-    <section className="flight-detail-panel" aria-labelledby={id}>
+    <section ref={panelRef} className="flight-detail-panel" aria-labelledby={id} style={{ minHeight: minimumHeight }}>
       <header className="flight-detail-toolbar">
         <h2 id={id}>{t('flightDetails.title')}</h2>
         {details?.capabilities.includes('adsb') && (
@@ -268,44 +280,53 @@ export function FlightDetailsPanel({ data, onOpenFlight }: FlightDetailsPanelPro
       </header>
       <div className="flight-detail-body">
         <div className="detail-filters">
-          <label>
-            {t('flightDetails.category')}
-            <select value={kind} onChange={event => {
-              const next = event.target.value as Category;
-              setKind(next);
-              setField(detailFields[next as DetailCategory]?.[0][0] ?? generalFields[next as GeneralCategory]?.[0].id ?? '');
-            }}>
-              {categories.map(key => (
-                <option value={key} key={key}>{t(categoryNames[key as GeneralCategory] ?? `flightDetails.${key}`)}</option>
-              ))}
-            </select>
-          </label>
+          <div className="detail-field">
+            <label htmlFor={`${id}-category`}>{t('flightDetails.category')}</label>
+            <Select
+              id={`${id}-category`}
+              value={kind}
+              options={categories.map(key => ({ value: key, label: t(categoryNames[key as GeneralCategory] ?? `flightDetails.${key}`) }))}
+              onChange={value => {
+                if (value === kind) return;
+                preserveScrollPosition();
+                const next = value as Category;
+                setKind(next);
+                setField(detailFields[next as DetailCategory]?.[0][0] ?? generalFields[next as GeneralCategory]?.[0].id ?? '');
+              }}
+            />
+          </div>
           {kind === 'battery' && batteryOptions.length > 0 && (
-            <label>
-              {t('flightDetails.battery')}
-              <select value={slot} onChange={event => setSlot(Number(event.target.value))}>
-                {batteryOptions.length > 1 && <option value={0}>{t('flightDetails.allPacks')}</option>}
-                {batteryOptions.map(battery => (
-                  <option key={battery.slot} value={battery.slot}>
-                    {t('flightDetails.pack', { slot: battery.slot })}{battery.serial ? ` · ${getDisplaySerial(battery.serial)}` : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="detail-field">
+              <label htmlFor={`${id}-battery`}>{t('flightDetails.battery')}</label>
+              <Select
+                id={`${id}-battery`}
+                value={String(slot)}
+                options={[
+                  ...(batteryOptions.length > 1 ? [{ value: '0', label: t('flightDetails.allPacks') }] : []),
+                  ...batteryOptions.map(battery => ({
+                    value: String(battery.slot),
+                    label: t('flightDetails.pack', { slot: battery.slot }) + (battery.serial ? ` · ${getDisplaySerial(battery.serial)}` : ''),
+                  })),
+                ]}
+                onChange={value => { preserveScrollPosition(); setSlot(Number(value)); }}
+              />
+            </div>
           )}
           {kind !== 'equipment' && (
-            <label>
-              {t('flightDetails.measurement')}
-              <select value={field} onChange={event => setField(event.target.value)}>
-                {detailMeasurements?.map(([key, translation]) => (
-                  <option key={key} value={key}>{t(`flightDetails.${translation}`, { unit: flightDetailUnit(key, prefs).unit })}</option>
-                ))}
-                {generalMeasurements?.map(definition => {
+            <div className="detail-field">
+              <label htmlFor={`${id}-measurement`}>{t('flightDetails.measurement')}</label>
+              <Select
+                id={`${id}-measurement`}
+                value={field}
+                options={detailMeasurements?.map(([key, translation]) => ({
+                  value: key, label: t(`flightDetails.${translation}`, { unit: flightDetailUnit(key, prefs).unit }),
+                })) ?? generalMeasurements?.map(definition => {
                   const unit = getFieldUnit(definition.id, resolveUnitForField(definition, prefs));
-                  return <option key={definition.id} value={definition.id}>{t(definition.label)}{unit ? ` (${unit})` : ''}</option>;
-                })}
-              </select>
-            </label>
+                  return { value: definition.id, label: t(definition.label) + (unit ? ` (${unit})` : '') };
+                }) ?? []}
+                onChange={value => { preserveScrollPosition(); setField(value); }}
+              />
+            </div>
           )}
         </div>
         {kind === 'equipment' ? <EquipmentDetails data={data} onOpenFlight={onOpenFlight} /> : (
@@ -335,17 +356,19 @@ export function FlightDetailsPanel({ data, onOpenFlight }: FlightDetailsPanelPro
                 </p>}
               </>
             )}
-            {loading ? <p className="detail-status" role="status">{t('flightDetails.loading')}</p> : error ? (
-              <div role="alert" className="detail-error">
-                {t('flightDetails.loadError')}{' '}
-                <button type="button" onClick={() => {
-                  if (detailKind && detailRows === null) setDetailRequests(previous => ({ ...previous, [detailKind]: undefined }));
-                  if (rawTelemetry === null) setRawTelemetry(undefined);
-                }}>{t('flightDetails.retry')}</button>
-              </div>
-            ) : !series.length ? <p className="detail-empty">{t('flightDetails.noSamples')}</p> : (
-              <FlightTimelineChart key={`${kind}/${slot}/${field}`} series={series} duration={duration} unit={detailField ? detailUnit.unit : generalUnit} markers={markers} />
-            )}
+            <div className="detail-chart-content">
+              {loading ? <p className="detail-status" role="status">{t('flightDetails.loading')}</p> : error ? (
+                <div role="alert" className="detail-error">
+                  {t('flightDetails.loadError')}{' '}
+                  <button type="button" onClick={() => {
+                    if (detailKind && detailRows === null) setDetailRequests(previous => ({ ...previous, [detailKind]: undefined }));
+                    if (rawTelemetry === null) setRawTelemetry(undefined);
+                  }}>{t('flightDetails.retry')}</button>
+                </div>
+              ) : !series.length ? <p className="detail-empty">{t('flightDetails.noSamples')}</p> : (
+                <FlightTimelineChart key={`${kind}/${slot}/${field}`} series={series} duration={duration} unit={detailField ? detailUnit.unit : generalUnit} markers={markers} />
+              )}
+            </div>
           </>
         )}
       </div>

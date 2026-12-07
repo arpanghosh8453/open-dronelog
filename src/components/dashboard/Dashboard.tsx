@@ -858,6 +858,7 @@ export function Dashboard() {
                 <FlightDetailsPanel
                   key={currentFlightData.flight.id}
                   data={currentFlightData}
+                  flightScrollRef={flightScrollRef}
                   onOpenFlight={id => {
                     flightScrollRef.current?.scrollTo({ top: 0 });
                     void useFlightStore.getState().selectFlight(id);

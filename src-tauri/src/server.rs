@@ -20,8 +20,8 @@ use tower_http::cors::{Any, CorsLayer};
 use crate::api::DjiApi;
 use crate::database::{self, Database, DatabaseError};
 use crate::models::{
-    FlightDataResponse, FlightTag, ImportResult, MaintenanceLog, NewMaintenanceLog, OverviewStats,
-    TelemetryData,
+    AdsbCollectionSettings, FlightDataResponse, FlightTag, ImportResult, MaintenanceLog,
+    NewMaintenanceLog, OverviewStats, TelemetryData,
 };
 use crate::parser::LogParser;
 use crate::profile_auth;
@@ -1325,6 +1325,27 @@ async fn set_smart_tags_enabled(
     crate::models::save_profile_config(&config_path, &config)
         .map_err(|e| err_response(StatusCode::INTERNAL_SERVER_ERROR, e))?;
     Ok(Json(payload.enabled))
+}
+
+async fn get_adsb_collection_settings(
+    pdb: ProfileDb,
+) -> Result<Json<AdsbCollectionSettings>, (StatusCode, Json<ErrorResponse>)> {
+    pdb.db
+        .run_blocking(Database::adsb_collection_settings)
+        .await
+        .map(Json)
+        .map_err(|e| err_response(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+}
+
+async fn set_adsb_collection_settings(
+    pdb: ProfileDb,
+    Json(enabled): Json<bool>,
+) -> Result<Json<AdsbCollectionSettings>, (StatusCode, Json<ErrorResponse>)> {
+    pdb.db
+        .run_blocking(move |db| db.set_adsb_collection_settings(enabled))
+        .await
+        .map(Json)
+        .map_err(|e| err_response(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
 }
 
 /// GET /api/settings/enabled_tag_types — Get enabled smart tag types
@@ -3192,6 +3213,10 @@ pub(crate) fn build_router_with_mcp(
         .route("/api/tags/remove_auto", post(remove_all_auto_tags))
         .route("/api/settings/smart_tags", get(get_smart_tags_enabled))
         .route("/api/settings/smart_tags", post(set_smart_tags_enabled))
+        .route(
+            "/api/settings/collect_adsb",
+            get(get_adsb_collection_settings).post(set_adsb_collection_settings),
+        )
         .route(
             "/api/settings/enabled_tag_types",
             get(get_enabled_tag_types),

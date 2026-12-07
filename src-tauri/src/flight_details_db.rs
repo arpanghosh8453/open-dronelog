@@ -1,9 +1,43 @@
 use super::{Database, DatabaseError};
 use crate::flight_details::{DetailSample, FlightDetails};
+use crate::models::AdsbCollectionSettings;
 use duckdb::params;
 use serde_json::{json, Value};
 
+const COLLECT_ADSB_SETTING: &str = "collect_adsb_data";
+
+fn adsb_environment_override() -> Option<bool> {
+    if cfg!(all(feature = "web", not(feature = "tauri-app"))) {
+        let value = std::env::var("COLLECT_ADB_B_DATA").ok()?;
+        return value.trim().to_ascii_lowercase().parse().ok();
+    }
+    None
+}
+
 impl Database {
+    pub fn adsb_collection_settings(&self) -> Result<AdsbCollectionSettings, DatabaseError> {
+        if let Some(enabled) = adsb_environment_override() {
+            return Ok(AdsbCollectionSettings {
+                enabled,
+                managed_by_environment: true,
+            });
+        }
+        Ok(AdsbCollectionSettings {
+            enabled: self.get_setting(COLLECT_ADSB_SETTING)?.as_deref() == Some("true"),
+            managed_by_environment: false,
+        })
+    }
+
+    pub fn set_adsb_collection_settings(
+        &self,
+        enabled: bool,
+    ) -> Result<AdsbCollectionSettings, DatabaseError> {
+        if adsb_environment_override().is_none() {
+            self.set_setting(COLLECT_ADSB_SETTING, if enabled { "true" } else { "false" })?;
+        }
+        self.adsb_collection_settings()
+    }
+
     pub fn save_flight_details(
         &self,
         flight_id: i64,

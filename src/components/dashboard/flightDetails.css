@@ -1,16 +1,20 @@
-.flight-detail-panel { margin: 0 1rem 1rem; padding: 1rem; min-width: 0; border: 1px solid var(--ui-border); border-radius: 12px; background: rgb(var(--drone-surface)); color: var(--ui-text); font-size: .875rem; }
+.flight-detail-panel { margin: 0 1rem 1rem; padding: 1rem; min-width: 0; overflow-anchor: none; border: 1px solid var(--ui-border); border-radius: 12px; background: rgb(var(--drone-surface)); color: var(--ui-text); font-size: .875rem; }
 .flight-detail-toolbar, .flight-detail-heading, .detail-pagination { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
 .flight-detail-toolbar h2 { font-size: 1rem; font-weight: 600; }
-.flight-detail-panel button, .flight-detail-dialog button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 36px; padding: .4rem .65rem; border: 1px solid var(--ui-border); border-radius: 6px; color: var(--ui-text); background: transparent; }
-.flight-detail-panel button:hover:not(:disabled), .flight-detail-dialog button:hover:not(:disabled) { background: var(--ui-hover); }
+.flight-detail-panel button:not(.themed-select-trigger), .flight-detail-dialog button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 36px; padding: .4rem .65rem; border: 1px solid var(--ui-border); border-radius: 6px; color: var(--ui-text); background: transparent; }
+.flight-detail-panel button:hover:not(:disabled, .themed-select-trigger), .flight-detail-dialog button:hover:not(:disabled) { background: var(--ui-hover); }
 .flight-detail-panel button:disabled, .flight-detail-dialog button:disabled { opacity: .5; cursor: not-allowed; }
 .flight-detail-panel :is(button,input,select):focus-visible, .flight-detail-dialog :is(button,input,select):focus-visible, .detail-table-scroll:focus-visible { outline: 2px solid rgb(var(--drone-primary)); outline-offset: 3px; }
 .flight-detail-body { margin-top: 1rem; }
 .detail-description { color: var(--ui-secondary); line-height: 1.55; }
 .detail-filters { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin: .75rem 0; }
-.detail-filters label { display: flex; flex-direction: column; gap: .35rem; color: var(--ui-secondary); font-size: .875rem; min-width: 0; max-width: 100%; }
-.detail-filters input, .detail-filters select { min-height: 38px; max-width: 100%; padding: .4rem .65rem; border: 1px solid var(--ui-border); border-radius: 6px; background: var(--ui-input); color: var(--ui-text); font: inherit; }
-.detail-filters input { width: 10rem; }
+.detail-filters :is(label, .detail-field) { display: flex; flex-direction: column; gap: .35rem; color: var(--ui-secondary); font-size: .875rem; min-width: 0; max-width: 100%; }
+.detail-field { width: min(13rem, 100%); }
+.detail-field .themed-select-trigger { min-height: 38px; }
+.detail-field .themed-select-option { white-space: normal; overflow-wrap: anywhere; }
+.detail-filters label > :is(input, select) { min-height: 38px; max-width: 100%; padding: .4rem .65rem; border: 1px solid var(--ui-border); border-radius: 6px; background: var(--ui-input); color: var(--ui-text); font: inherit; }
+.detail-filters label > input { width: 10rem; }
+.detail-chart-content { min-height: 310px; }
 .detail-chart-scroll { min-width: 0; max-width: 100%; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--ui-secondary) var(--ui-input); }
 .detail-chart-scroll:focus-visible { outline: 2px solid rgb(var(--drone-primary)); outline-offset: 2px; }
 .detail-chart-track { min-width: 100%; }
@@ -84,8 +88,8 @@ body.theme-light .detail-flight-tag[data-type="manual"] { color: #61517a; }
 @media (max-width: 640px) {
   .flight-detail-panel { padding: .75rem; }
   .flight-detail-dialog { width: calc(100% - 1rem); padding: 1rem; max-height: calc(100dvh - 1rem); }
-  .detail-filters label { flex: 1 1 120px; }
-  .detail-filters input { width: 100%; }
+  .detail-filters > :is(label, .detail-field) { flex: 1 1 120px; }
+  .detail-filters label > input { width: 100%; }
   .flight-detail-panel button, .flight-detail-dialog button { min-height: 44px; }
   .detail-usage :is(th,td):not(.detail-usage-action) { padding-inline: .5rem; }
   .detail-usage th.detail-usage-name { min-width: 7rem; max-width: 11rem; }

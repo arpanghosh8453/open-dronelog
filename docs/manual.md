@@ -612,6 +612,10 @@ You can customize which telemetry fields are displayed in each chart category:
 
 ---
 
+### All Flight Data
+
+Below the telemetry and map, choose a category and measurement to scroll through the full flight with the Y-axis fixed. Equipment & firmware shows component use across flights. Nearby aircraft shows recorded ADS-B observations when the flight includes them.
+
 ## Flight Map and Replay
 
 ### Map Controls
@@ -902,7 +906,7 @@ The generated report features:
 - Timestamp data
 - GPS coordinates (latitude, longitude, altitude)
 - All telemetry values
-- Flight metadata in the first row
+- Flight metadata and messages. CSV keeps flight-level information in the first row and extended samples in dedicated columns, including RTK, wind, and ADS-B when recorded. Earlier CSV exports can still be imported.
 
 #### GPX and KML Exports Include:
 
@@ -924,6 +928,8 @@ Since manual entries have no telemetry data, exports are handled specially:
 ## Settings
 
 Access settings via the **gear icon** in the header.
+
+**Collect ADS-B data from logs** is off by default and saved per profile. Turn it on to record nearby aircraft in new imports, including CSV and folder sync. Previously imported observations remain available. Docker's `COLLECT_ADB_B_DATA` setting takes precedence when set.
 
 ### Preferences
 

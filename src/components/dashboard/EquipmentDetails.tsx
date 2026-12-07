@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FiArrowUpRight } from 'react-icons/fi';
 import { getEquipmentUsage, setEquipmentName, type EquipmentUsage } from '@/lib/api';
 import { formatDateDisplay, formatDistance, formatDuration, normalizeSerial } from '@/lib/utils';
 import { useFlightStore } from '@/stores/flightStore';
+import { Select } from '@/components/ui/Select';
 import type { FlightDataResponse } from '@/types';
 
 const PAGE_SIZE = 10;
@@ -15,6 +16,7 @@ interface EquipmentDetailsProps {
 
 export function EquipmentDetails({ data, onOpenFlight }: EquipmentDetailsProps) {
   const { t } = useTranslation();
+  const serialId = useId();
   const details = data.details!;
   const serials = [...new Set(Object.values(details.serials).filter((serial): serial is string => !!serial?.trim()))];
   const [serial, setSerial] = useState(serials[0] ?? '');
@@ -88,12 +90,16 @@ export function EquipmentDetails({ data, onOpenFlight }: EquipmentDetailsProps) 
       {serials.length > 0 && (
         <>
           <form className="detail-filters detail-equipment-filters" onSubmit={event => { event.preventDefault(); void save(); }}>
-            <label>
-              {t('flightDetails.serial')}
-              <select value={serial} disabled={saving} onChange={event => { setSerial(event.target.value); setOffset(0); }}>
-                {serials.map(value => <option key={value} value={value}>{getDisplaySerial(value)}</option>)}
-              </select>
-            </label>
+            <div className="detail-field">
+              <label htmlFor={serialId}>{t('flightDetails.serial')}</label>
+              <Select
+                id={serialId}
+                value={serial}
+                disabled={saving}
+                options={serials.map(value => ({ value, label: getDisplaySerial(value) }))}
+                onChange={value => { setSerial(value); setOffset(0); }}
+              />
+            </div>
             {payload && (
               <>
                 <label>
