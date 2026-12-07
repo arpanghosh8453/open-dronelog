@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FiRadio } from 'react-icons/fi';
-import { getFlightData, getFlightDetailPage } from '@/lib/api';
+import { getFlightData } from '@/lib/api';
+import { getDetailSamples, latestSampleAt, windDirectionText } from '@/lib/flightDetailSamples';
 import { flightDetailUnit } from '@/lib/flightDetailUnits';
 import { getFieldData, getFieldDef, getFieldUnit, resolveUnitForField, TELEMETRY_FIELDS } from '@/lib/telemetryFields';
 import type { UnitPreferences } from '@/lib/utils';
@@ -44,31 +45,6 @@ const categoryNames: Record<GeneralCategory, string> = {
   rc: 'flightDetails.component_remoteController',
   gimbal: 'flightDetails.gimbal',
 };
-const SAMPLE_BATCH_SIZE = 2000;
-
-async function getDetailSamples(flightId: number, kind: DetailCategory, signal: AbortSignal) {
-  const samples: DetailSample[] = [];
-  let total = Infinity;
-  while (!signal.aborted && samples.length < total) {
-    const page = await getFlightDetailPage(flightId, kind, { offset: samples.length, limit: SAMPLE_BATCH_SIZE, signal });
-    if (!page.rows.length) break;
-    samples.push(...page.rows);
-    total = page.total;
-  }
-  return samples;
-}
-
-function latestSampleAt(rows: DetailSample[], timeMs: number): DetailSample | undefined {
-  let first = 0;
-  let end = rows.length;
-  while (first < end) {
-    const mid = Math.floor((first + end) / 2);
-    if (rows[mid].timestampMs <= timeMs) first = mid + 1;
-    else end = mid;
-  }
-  return rows[first - 1];
-}
-
 function lineSeries(id: string, name: string, points: TimelinePoint[], step: boolean): TimelineSeries | null {
   const values = points.reduce((count, [, value]) => count + Number(value !== null), 0);
   if (values === 0) return null;
@@ -84,6 +60,7 @@ function lineSeries(id: string, name: string, points: TimelinePoint[], step: boo
 function detailSeries(
   rows: DetailSample[], kind: DetailCategory, slot: number, field: string, label: string,
   unit: ReturnType<typeof flightDetailUnit>, packName: (slot: number) => string, cellName: (cell: number) => string,
+  tooltipDetail?: (row: DetailSample) => string | undefined,
 ): TimelineSeries[] {
   const groups = new Map<number, DetailSample[]>();
   for (const row of rows) {
@@ -98,21 +75,25 @@ function detailSeries(
     const cells = field === 'cellVoltages';
     const count = cells ? samples.reduce((max, row) => Math.max(max, row.value.cellVoltages?.length ?? 0), 0) : 1;
     for (let index = 0; index < count; index++) {
-      const values = new Map<number, number | null>();
+      const values = new Map<number, TimelinePoint>();
       for (const row of samples) {
         const raw = kind === 'rtk' && field.startsWith('std') && row.value.solution === 'None'
           ? null
           : cells ? row.value.cellVoltages?.[index] : row.value[field];
+        const time = row.timestampMs / 1000;
+        const value = typeof raw === 'number' && Number.isFinite(raw) ? raw * unit.factor + unit.offset : null;
+        const detail = value !== null ? tooltipDetail?.(row) : undefined;
         // Keep the last measurement when multiple records update a pack at one instant.
-        values.set(row.timestampMs / 1000, typeof raw === 'number' && Number.isFinite(raw) ? raw * unit.factor + unit.offset : null);
+        values.set(time, detail ? [time, value, detail] : [time, value]);
       }
       const points: TimelinePoint[] = [];
       let previous: number | undefined;
-      for (const [time, value] of values) {
+      for (const point of values.values()) {
+        const [time] = point;
         if (kind === 'rtk' && previous !== undefined && time - previous > 2.5) {
           points.push([time - 0.001, null]);
         }
-        points.push([time, value]);
+        points.push(point);
         previous = time;
       }
       const name = cells ? cellName(index + 1) : label;
@@ -148,11 +129,13 @@ function telemetrySeries(
 
 interface FlightDetailsPanelProps {
   data: FlightDataResponse;
+  environmentSamples?: DetailSample[] | null;
+  onRetryEnvironment: () => void;
   onOpenFlight: (id: number) => void;
   flightScrollRef: RefObject<HTMLDivElement>;
 }
 
-export function FlightDetailsPanel({ data, onOpenFlight, flightScrollRef }: FlightDetailsPanelProps) {
+export function FlightDetailsPanel({ data, environmentSamples, onRetryEnvironment, onOpenFlight, flightScrollRef }: FlightDetailsPanelProps) {
   const { t } = useTranslation();
   const id = useId();
   const panelRef = useRef<HTMLElement>(null);
@@ -179,10 +162,10 @@ export function FlightDetailsPanel({ data, onOpenFlight, flightScrollRef }: Flig
   const detailMeasurements = detailFields[kind as DetailCategory];
   const generalMeasurements = generalFields[kind as GeneralCategory];
   const detailKind = detailMeasurements && details?.capabilities.includes(kind) ? kind as DetailCategory : undefined;
-  const detailRows = detailKind ? detailRequests[detailKind] : undefined;
+  const detailRows = detailKind === 'environment' ? environmentSamples : detailKind ? detailRequests[detailKind] : undefined;
 
   useEffect(() => {
-    if (!detailKind || detailRows !== undefined) return;
+    if (!detailKind || detailKind === 'environment' || detailRows !== undefined) return;
     const controller = new AbortController();
     getDetailSamples(flight.id, detailKind, controller.signal)
       .then(rows => {
@@ -198,12 +181,15 @@ export function FlightDetailsPanel({ data, onOpenFlight, flightScrollRef }: Flig
   const generalField = generalMeasurements?.find(definition => definition.id === field);
   const detailUnit = useMemo(() => flightDetailUnit(field, prefs), [field, prefs]);
   const generalUnit = generalField ? getFieldUnit(generalField.id, resolveUnitForField(generalField, prefs)) : '';
-  const label = detailField ? t(`flightDetails.${detailField[1]}`, { unit: detailUnit.unit })
+  const isWindSpeed = kind === 'environment' && field === 'windSpeed';
+  const label = isWindSpeed ? `${t('report.wind')} (${detailUnit.unit})`
+    : detailField ? t(`flightDetails.${detailField[1]}`, { unit: detailUnit.unit })
     : generalField ? `${t(generalField.label)}${generalUnit ? ` (${generalUnit})` : ''}` : '';
   const selectedDetails = useMemo(() => detailRows && detailKind ? detailSeries(
     detailRows, detailKind, slot, field, label, detailUnit,
     pack => t('flightDetails.pack', { slot: pack }), cell => t('telemetry.cell', { n: cell }),
-  ) : [], [detailRows, detailKind, slot, field, label, detailUnit, t]);
+    isWindSpeed ? row => windDirectionText(row.value.windDirection, t) : undefined,
+  ) : [], [detailRows, detailKind, slot, field, label, detailUnit, isWindSpeed, t]);
 
   const missingPrimaryBattery = kind === 'battery' && (slot === 0 || slot === 1)
     && (!detailKind || Array.isArray(detailRows)) && !selectedDetails.some(line => String(line.id).startsWith('battery-1-'));
@@ -356,7 +342,8 @@ export function FlightDetailsPanel({ data, onOpenFlight, flightScrollRef }: Flig
                 <div role="alert" className="detail-error">
                   {t('flightDetails.loadError')}{' '}
                   <button type="button" onClick={() => {
-                    if (detailKind && detailRows === null) setDetailRequests(previous => ({ ...previous, [detailKind]: undefined }));
+                    if (detailKind === 'environment' && detailRows === null) onRetryEnvironment();
+                    else if (detailKind && detailRows === null) setDetailRequests(previous => ({ ...previous, [detailKind]: undefined }));
                     if (rawTelemetry === null) setRawTelemetry(undefined);
                   }}>{t('flightDetails.retry')}</button>
                 </div>

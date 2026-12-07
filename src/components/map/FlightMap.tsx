@@ -10,12 +10,14 @@ import { MercatorCoordinate, type RasterDEMSourceSpecification } from 'maplibre-
 import { PathLayer, ScatterplotLayer, TextLayer, IconLayer } from '@deck.gl/layers';
 import { MapLibreOverlay } from '@deck.gl/maplibre';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { getTrackCenter, calculateBounds, formatAltitude, formatSpeed, formatDistance } from '@/lib/utils';
+import { getTrackCenter, calculateBounds, fmtNum, formatAltitude, formatSpeed, formatDistance } from '@/lib/utils';
 import { getFlightData } from '@/lib/api';
+import { latestSampleAt, windDirectionText } from '@/lib/flightDetailSamples';
+import { flightDetailUnit } from '@/lib/flightDetailUnits';
 import { getMediaPoints, type MediaPoint } from '@/lib/mediaMarkers';
 import { useFlightStore } from '@/stores/flightStore';
 import { Select } from '@/components/ui/Select';
-import type { TelemetryData, FlightMessage } from '@/types';
+import type { DetailSample, TelemetryData, FlightMessage } from '@/types';
 import { useTranslation } from 'react-i18next';
 import { flightEventText } from '@/lib/flightEventText';
 import { type MapType, MAP_TYPE_OPTIONS, getMapStyle } from '@/lib/mapStyles';
@@ -27,6 +29,7 @@ interface FlightMapProps {
   homeLon?: number | null;
   durationSecs?: number | null;
   telemetry?: TelemetryData;
+  environmentSamples?: DetailSample[] | null;
   themeMode: 'system' | 'dark' | 'light';
   messages?: FlightMessage[];
 }
@@ -367,7 +370,7 @@ function RCStickPad({ x, y, label, labelPosition, dotColor, dotGlow }: RCStickPa
   );
 }
 
-export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, telemetry, themeMode, messages }: FlightMapProps) {
+export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, telemetry, environmentSamples, themeMode, messages }: FlightMapProps) {
   const { t } = useTranslation();
   const [viewState, setViewState] = useState({
     longitude: 0,
@@ -806,6 +809,9 @@ export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, tel
     const speed = lerp(telemetry.speed);
     const battery = lerp(telemetry.battery);
     const satellites = telemetry.satellites?.[lo] ?? null;
+    const elapsedMs = Math.round((lerp(telemetry.time) ?? 0) * 1000) + (telemetry.timeOffsetMs ?? 0);
+    const wind = environmentSamples && latestSampleAt(environmentSamples, elapsedMs)?.value;
+    const windSpeed = typeof wind?.windSpeed === 'number' && Number.isFinite(wind.windSpeed) ? wind.windSpeed : null;
     const altitude = lerp(telemetry.altitude) ?? lerp(telemetry.height);
     const vpsHeight = lerp(telemetry.vpsHeight);
     const pitch = lerp(telemetry.pitch);
@@ -835,12 +841,18 @@ export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, tel
       : null;
 
     return {
-      height, speed, battery, satellites, altitude, vpsHeight,
+      height, speed, battery, satellites, windSpeed, windDirection: wind?.windDirection, altitude, vpsHeight,
       pitch, roll, yaw, rcSignal, batteryVoltage, batteryTemp,
       rcAileron, rcElevator, rcThrottle, rcRudder,
       distHome, timeSecs, lat, lng,
     };
-  }, [telemetry, track, replayProgress, homeLat, homeLon, durationSecs]);
+  }, [telemetry, track, replayProgress, homeLat, homeLon, durationSecs, environmentSamples]);
+
+  const windUnit = flightDetailUnit('windSpeed', unitPrefs);
+  const windDirection = windDirectionText(replayTelemetry?.windDirection, t);
+  const windValue = replayTelemetry?.windSpeed != null
+    ? `${fmtNum(replayTelemetry.windSpeed * windUnit.factor, 1, locale)}${windDirection ? ` (${windDirection})` : ''}`
+    : null;
 
   // Compute active message at current replay position
   const activeMessage = useMemo(() => {
@@ -2038,10 +2050,15 @@ export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, tel
               </div>
             )}
 
-            {/* Satellites */}
-            {replayTelemetry.satellites != null && (
+            {/* Satellites and wind */}
+            {(replayTelemetry.satellites != null || windValue !== null) && (
               <div className="mt-2 pt-2 border-t border-gray-700/50 space-y-1">
-                <ReplayStatRow label={t('map.satellites')} value={String(Math.round(replayTelemetry.satellites!))} />
+                {replayTelemetry.satellites != null && (
+                  <ReplayStatRow label={t('map.satellites')} value={String(Math.round(replayTelemetry.satellites))} />
+                )}
+                {windValue !== null && (
+                  <ReplayStatRow label={`${t('report.wind')} (${windUnit.unit})`} value={windValue} />
+                )}
               </div>
             )}
 

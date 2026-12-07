@@ -172,6 +172,10 @@ fn message_event(
     });
 }
 
+pub(super) fn elapsed_ms(frame: &Frame) -> i64 {
+    (frame.custom.time * 1000.0).round() as i64
+}
+
 pub fn extract(records: &[Record], frames: &[Frame], collect_adsb: bool) -> FlightDetails {
     let mut out = FlightDetails {
         parser_version: Some("0.8.0".into()),
@@ -209,6 +213,8 @@ pub fn extract(records: &[Record], frames: &[Frame], collect_adsb: bool) -> Flig
     }
     let mut previous = HashMap::new();
     let mut battery_states: BTreeMap<u8, Value> = BTreeMap::new();
+    let mut frame_times = frames.iter().map(elapsed_ms);
+    let mut previous_fly_time = None;
     let mut timestamp_ms = 0;
     let mut geoid = None;
     let mut vision_previous: HashMap<String, bool> = HashMap::new();
@@ -222,7 +228,12 @@ pub fn extract(records: &[Record], frames: &[Frame], collect_adsb: bool) -> Flig
     for record in records {
         let (kind, content) = match record {
             Record::OSD(osd) => {
-                timestamp_ms = (f64::from(osd.fly_time) * 1000.0).round().max(0.0) as i64;
+                // Match the parser's frame boundaries. OSD records that repeat a
+                // positive flight time update the same frame.
+                if !(osd.fly_time > 0.0 && previous_fly_time == Some(osd.fly_time)) {
+                    timestamp_ms = frame_times.next().unwrap_or(timestamp_ms);
+                }
+                previous_fly_time = Some(osd.fly_time);
                 let rth_obstacle = matches!(
                     osd.flight_action,
                     dji_log_parser::record::osd::FlightAction::GoHomeAvoid
@@ -481,7 +492,7 @@ pub fn extract(records: &[Record], frames: &[Frame], collect_adsb: bool) -> Flig
         previous.retain(|(kind, _), _| kind != "battery" && kind != "battery_total");
     }
     for frame in frames {
-        let t = (f64::from(frame.osd.fly_time) * 1000.0).round().max(0.0) as i64;
+        let t = elapsed_ms(frame);
         if !has_battery {
             if dual {
                 sample(

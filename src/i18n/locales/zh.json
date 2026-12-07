@@ -699,6 +699,16 @@
     "voltage": "电压",
     "battTemp": "电池温度",
     "satellites": "卫星数",
+    "windDirections": {
+      "North": "北",
+      "NorthEast": "东北",
+      "East": "东",
+      "SouthEast": "东南",
+      "South": "南",
+      "SouthWest": "西南",
+      "West": "西",
+      "NorthWest": "西北"
+    },
     "pitch": "俯仰",
     "roll": "横滚",
     "yaw": "偏航",

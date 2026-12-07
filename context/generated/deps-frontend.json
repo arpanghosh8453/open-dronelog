@@ -1,10 +1,11 @@
 {
-  "sourceFingerprint": "3393ca179651f443420e3c320575a8b1d640f19a9b834eb32a382fcda0437541",
+  "sourceFingerprint": "a2882f4873b267a7e35c1a58099677439d09fa58d86d1526a9f395987d578625",
   "packageName": "open-dronelog",
   "projectVersion": "3.4.0",
   "dependencies": [
     "@deck.gl/layers",
     "@deck.gl/maplibre",
+    "@photostructure/tz-lookup",
     "@tauri-apps/api",
     "@tauri-apps/plugin-dialog",
     "@tauri-apps/plugin-fs",

@@ -699,6 +699,16 @@
     "voltage": "電圧",
     "battTemp": "バッテリー温度",
     "satellites": "衛星数",
+    "windDirections": {
+      "North": "北",
+      "NorthEast": "北東",
+      "East": "東",
+      "SouthEast": "南東",
+      "South": "南",
+      "SouthWest": "南西",
+      "West": "西",
+      "NorthWest": "北西"
+    },
     "pitch": "ピッチ",
     "roll": "ロール",
     "yaw": "ヨー",

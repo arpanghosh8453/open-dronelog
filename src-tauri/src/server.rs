@@ -327,16 +327,17 @@ async fn import_log(
         )
     })?;
 
-    // Write to a temp file so the parser can read it
-    let temp_dir = std::env::temp_dir().join("drone-logbook-uploads");
-    std::fs::create_dir_all(&temp_dir).map_err(|e| {
-        err_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to create temp dir: {}", e),
-        )
-    })?;
-
-    let temp_path = temp_dir.join(format!("{}-{}", uuid::Uuid::new_v4(), safe_name));
+    // Isolate concurrent uploads while keeping the file name used by the parser.
+    let temp_dir = tempfile::Builder::new()
+        .prefix("drone-logbook-upload-")
+        .tempdir()
+        .map_err(|e| {
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Failed to create temp dir: {}", e),
+            )
+        })?;
+    let temp_path = temp_dir.path().join(&safe_name);
     std::fs::write(&temp_path, &data).map_err(|e| {
         err_response(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -394,8 +395,6 @@ async fn import_log(
             let file_hash = compute_file_hash(&temp_path).ok();
             // Copy the file even though flight is already imported
             try_copy_file(file_hash.as_deref());
-            // Clean up temp file
-            let _ = std::fs::remove_file(&temp_path);
             return Ok(Json(ImportResult {
                 success: false,
                 flight_id: None,
@@ -408,7 +407,6 @@ async fn import_log(
             }));
         }
         Err(e) => {
-            let _ = std::fs::remove_file(&temp_path);
             log::error!("Failed to parse log {}: {}", file_name, e);
             return Ok(Json(ImportResult {
                 success: false,
@@ -420,11 +418,8 @@ async fn import_log(
         }
     };
 
-    // Copy uploaded file before cleanup if enabled
     try_copy_file(parse_result.metadata.file_hash.as_deref());
-
-    // Clean up temp file
-    let _ = std::fs::remove_file(&temp_path);
+    drop(temp_dir);
 
     // Check for duplicate flight based on signature (drone_serial + battery_serial + start_time)
     if let Some(matching_flight) = pdb

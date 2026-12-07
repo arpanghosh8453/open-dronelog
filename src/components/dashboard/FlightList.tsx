@@ -17,7 +17,8 @@ import * as api from '@/lib/api';
 import { isWebMode, downloadFile, downloadBlob } from '@/lib/api';
 import { buildCsv, buildJson, buildGpx, buildKml, buildKmlRelative } from '@/lib/exportUtils';
 import { useFlightStore } from '@/stores/flightStore';
-import { formatDuration, formatDateTime, formatDistance, formatAltitude, normalizeSerial, formatDateDisplay } from '@/lib/utils';
+import { formatDuration, formatDistance, formatAltitude, normalizeSerial, formatDateDisplay } from '@/lib/utils';
+import { formatFlightDateTime } from '@/lib/flightTime';
 import { type DateRange } from 'react-day-picker';
 import type { FlightDataResponse, Flight, TelemetryData } from '@/types';
 import { useTranslation } from 'react-i18next';
@@ -4266,7 +4267,7 @@ export function FlightList({
                     }}
                     title={[
                       flight.displayName || flight.fileName,
-                      `Start: ${formatDateTime(flight.startTime, dateLocale, appLanguage, hour12)}`,
+                      `Start: ${formatFlightDateTime(flight, dateLocale, appLanguage, hour12)}`,
                       `Duration: ${formatDuration(flight.durationSecs)}`,
                       `Distance: ${formatDistance(flight.totalDistance, unitPrefs.distance, locale)}`,
                       `Max Altitude: ${formatAltitude(flight.maxAltitude, unitPrefs.altitude, locale)}`,
@@ -4305,7 +4306,7 @@ export function FlightList({
               {/* Subtitle: date + duration */}
               {editingId !== flight.id && (
                 <p className="ui-metadata text-xs text-gray-500 mt-0.5 truncate">
-                  {formatDateTime(flight.startTime, dateLocale, appLanguage, hour12)}
+                  {formatFlightDateTime(flight, dateLocale, appLanguage, hour12)}
                   {flight.durationSecs ? ` · ${formatDuration(flight.durationSecs)}` : ''}
                   {flight.totalDistance ? ` · ${formatDistance(flight.totalDistance, unitPrefs.distance, locale)}` : ''}
                 </p>

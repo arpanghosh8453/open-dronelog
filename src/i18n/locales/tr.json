@@ -702,6 +702,16 @@
     "voltage": "Voltaj",
     "battTemp": "Bat. Sıcaklığı",
     "satellites": "Uydular",
+    "windDirections": {
+      "North": "K",
+      "NorthEast": "KD",
+      "East": "D",
+      "SouthEast": "GD",
+      "South": "G",
+      "SouthWest": "GB",
+      "West": "B",
+      "NorthWest": "KB"
+    },
     "pitch": "Eğim",
     "roll": "Dönüş",
     "yaw": "Esneme",

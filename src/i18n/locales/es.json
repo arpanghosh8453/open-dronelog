@@ -699,6 +699,16 @@
     "voltage": "Voltaje",
     "battTemp": "Temp. Bat.",
     "satellites": "Satélites",
+    "windDirections": {
+      "North": "N",
+      "NorthEast": "NE",
+      "East": "E",
+      "SouthEast": "SE",
+      "South": "S",
+      "SouthWest": "SO",
+      "West": "O",
+      "NorthWest": "NO"
+    },
     "pitch": "Cabeceo",
     "roll": "Alabeo",
     "yaw": "Guiñada",

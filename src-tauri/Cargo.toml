@@ -35,6 +35,7 @@ axum = { version = "0.7", features = ["multipart"] }
 tower-http = { version = "0.5", features = ["cors", "fs"], optional = true }
 tokio-cron-scheduler = { version = "0.13", optional = true }
 cron = { version = "0.15", optional = true }
+tempfile = { version = "3", optional = true }
 
 # Serialization
 serde = { version = "1", features = ["derive"] }
@@ -101,7 +102,7 @@ tauri-app = [
     "dep:tauri-plugin-persisted-scope",
     "custom-protocol",
 ]
-web = ["dep:tower-http", "dep:tokio-cron-scheduler", "dep:cron"]
+web = ["dep:tower-http", "dep:tokio-cron-scheduler", "dep:cron", "dep:tempfile"]
 custom-protocol = ["tauri/custom-protocol"]
 
 [dev-dependencies]

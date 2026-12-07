@@ -1,4 +1,4 @@
-import { speedMultiplierFromMs, speedUnitLabel, type UnitPreferences } from './utils';
+import { isImperialSpeedUnit, speedMultiplierFromMs, speedUnitLabel, type UnitPreferences } from './utils';
 
 const fixedUnits: Record<string, string> = {
   voltage: 'V',
@@ -18,7 +18,10 @@ const fixedUnits: Record<string, string> = {
 /** Display conversion only. Native samples and export metadata stay in SI units. */
 export function flightDetailUnit(field: string, prefs: UnitPreferences) {
   if (field === 'temperature') return { factor: prefs.temperature === 'imperial' ? 1.8 : 1, offset: prefs.temperature === 'imperial' ? 32 : 0, unit: prefs.temperature === 'imperial' ? '°F' : '°C' };
-  if (field === 'windSpeed' || field === 'speed') return { factor: speedMultiplierFromMs(prefs.speed), offset: 0, unit: speedUnitLabel(prefs.speed) };
+  if (field === 'windSpeed' || field === 'speed') {
+    const speed = field === 'windSpeed' ? (isImperialSpeedUnit(prefs.speed) ? 'mph' : 'kmh') : prefs.speed;
+    return { factor: speedMultiplierFromMs(speed), offset: 0, unit: speedUnitLabel(speed) };
+  }
   if (['altitude', 'relativeAltitude'].includes(field)) return { factor: prefs.altitude === 'imperial' ? 3.28084 : 1, offset: 0, unit: prefs.altitude === 'imperial' ? 'ft' : 'm' };
   if (field.startsWith('std')) {
     const imperial = (field === 'stdAltitude' ? prefs.altitude : prefs.distance) === 'imperial';

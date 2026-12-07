@@ -699,6 +699,16 @@
     "voltage": "Spannung",
     "battTemp": "Akku-Temp.",
     "satellites": "Satelliten",
+    "windDirections": {
+      "North": "N",
+      "NorthEast": "NO",
+      "East": "O",
+      "SouthEast": "SO",
+      "South": "S",
+      "SouthWest": "SW",
+      "West": "W",
+      "NorthWest": "NW"
+    },
     "pitch": "Neigung",
     "roll": "Rolle",
     "yaw": "Gieren",

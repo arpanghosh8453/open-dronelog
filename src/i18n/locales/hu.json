@@ -702,6 +702,16 @@
     "voltage": "Feszültség",
     "battTemp": "Akku Hőm.",
     "satellites": "Műholdak",
+    "windDirections": {
+      "North": "É",
+      "NorthEast": "ÉK",
+      "East": "K",
+      "SouthEast": "DK",
+      "South": "D",
+      "SouthWest": "DNy",
+      "West": "Ny",
+      "NorthWest": "ÉNy"
+    },
     "pitch": "Csúszka",
     "roll": "Gurulás",
     "yaw": "Lengés",

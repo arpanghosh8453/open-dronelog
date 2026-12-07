@@ -702,6 +702,16 @@
     "voltage": "Напряжение",
     "battTemp": "Темп. аккум.",
     "satellites": "Спутники",
+    "windDirections": {
+      "North": "С",
+      "NorthEast": "СВ",
+      "East": "В",
+      "SouthEast": "ЮВ",
+      "South": "Ю",
+      "SouthWest": "ЮЗ",
+      "West": "З",
+      "NorthWest": "СЗ"
+    },
     "pitch": "Тангаж",
     "roll": "Крен",
     "yaw": "Рыскание",

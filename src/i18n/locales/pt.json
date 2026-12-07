@@ -692,6 +692,16 @@
     "voltage": "Tensão",
     "battTemp": "Temp. Bat.",
     "satellites": "Satélites",
+    "windDirections": {
+      "North": "N",
+      "NorthEast": "NE",
+      "East": "L",
+      "SouthEast": "SE",
+      "South": "S",
+      "SouthWest": "SO",
+      "West": "O",
+      "NorthWest": "NO"
+    },
     "pitch": "Arfagem",
     "roll": "Rolagem",
     "yaw": "Guinada",

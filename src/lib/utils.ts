@@ -195,14 +195,19 @@ export function formatDateNumeric(date: Date, pattern: string): string {
  * Format a Date with a short month name (e.g. "10 Mar 2025") using the
  * date format pattern for ORDER and the app language for month names.
  */
-export function formatDateDisplay(date: Date, pattern: string, lang?: string): string {
+export function formatDateDisplay(date: Date, pattern: string, lang?: string, timeZone?: string): string {
   const fmt = resolveDateFormat(pattern);
   const config = DATE_FORMAT_CONFIGS[fmt];
-  if (!config) return date.toLocaleDateString(lang);
+  if (!config) return date.toLocaleDateString(lang, { timeZone });
 
-  const monthName = date.toLocaleDateString(lang || 'en', { month: 'short' });
-  const y = String(date.getFullYear());
-  const d = String(date.getDate());
+  const parts = timeZone ? new Intl.DateTimeFormat(lang || 'en', {
+    year: 'numeric', month: 'short', day: 'numeric', timeZone,
+    calendar: 'gregory', numberingSystem: 'latn',
+  }).formatToParts(date) : [];
+  const monthName = parts.find(part => part.type === 'month')?.value
+    ?? date.toLocaleDateString(lang || 'en', { month: 'short' });
+  const y = parts.find(part => part.type === 'year')?.value ?? String(date.getFullYear());
+  const d = parts.find(part => part.type === 'day')?.value ?? String(date.getDate());
 
   switch (config.order) {
     case 'DMY': return `${d} ${monthName} ${y}`;
@@ -216,7 +221,7 @@ export function formatDateDisplay(date: Date, pattern: string, lang?: string): s
  * the app language for month names, and locale-appropriate time formatting.
  * Replaces the old locale-based formatDateTime.
  */
-export function formatDateTime(dateStr: string | null, dateFormat?: string, lang?: string, hour12?: boolean): string {
+export function formatDateTime(dateStr: string | null, dateFormat?: string, lang?: string, hour12?: boolean, timeZone?: string): string {
   if (!dateStr) return 'Unknown date';
 
   try {
@@ -224,19 +229,20 @@ export function formatDateTime(dateStr: string | null, dateFormat?: string, lang
 
     // Date portion — pattern-based with app-language month name
     const datePart = dateFormat
-      ? formatDateDisplay(date, dateFormat, lang)
-      : date.toLocaleDateString(lang, { year: 'numeric', month: 'short', day: 'numeric' });
+      ? formatDateDisplay(date, dateFormat, lang, timeZone)
+      : date.toLocaleDateString(lang, { year: 'numeric', month: 'short', day: 'numeric', timeZone });
 
     // Time portion — always use app language locale
     const timePart = date.toLocaleTimeString(lang || 'en', {
       hour: '2-digit',
       minute: '2-digit',
+      timeZone,
       ...(hour12 !== undefined ? { hour12 } : {}),
     });
 
     return ensureAmPmUpperCase(`${datePart}, ${timePart}`);
   } catch {
-    return dateStr;
+    return timeZone ? formatDateTime(dateStr, dateFormat, lang, hour12) : dateStr;
   }
 }
 

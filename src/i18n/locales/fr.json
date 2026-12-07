@@ -699,6 +699,16 @@
     "voltage": "Tension",
     "battTemp": "Temp. bat.",
     "satellites": "Satellites",
+    "windDirections": {
+      "North": "N",
+      "NorthEast": "NE",
+      "East": "E",
+      "SouthEast": "SE",
+      "South": "S",
+      "SouthWest": "SO",
+      "West": "O",
+      "NorthWest": "NO"
+    },
     "pitch": "Tangage",
     "roll": "Roulis",
     "yaw": "Lacet",

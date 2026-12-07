@@ -699,6 +699,16 @@
     "voltage": "Tensione",
     "battTemp": "Temp. Bat.",
     "satellites": "Satelliti",
+    "windDirections": {
+      "North": "N",
+      "NorthEast": "NE",
+      "East": "E",
+      "SouthEast": "SE",
+      "South": "S",
+      "SouthWest": "SO",
+      "West": "O",
+      "NorthWest": "NO"
+    },
     "pitch": "Beccheggio",
     "roll": "Rollio",
     "yaw": "Imbardata",

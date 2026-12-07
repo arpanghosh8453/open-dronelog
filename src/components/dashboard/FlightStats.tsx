@@ -16,11 +16,11 @@ import {
   formatDistance,
   formatSpeed,
   formatAltitude,
-  formatDateTime,
   isDecommissioned,
 } from '@/lib/utils';
+import { formatFlightDateTime } from '@/lib/flightTime';
 import { useFlightStore } from '@/stores/flightStore';
-import { getPairedBatteryDisplayName, useBatteryPairIndex } from '@/lib/batteryPairs';
+import { getFlightBatterySerials, getPairedBatteryDisplayName, useBatteryPairIndex } from '@/lib/batteryPairs';
 import { buildHtmlReport, type HtmlReportFieldConfig, type FlightReportData } from '@/lib/htmlReportBuilder';
 import { fetchFlightWeather } from '@/lib/weather';
 
@@ -241,9 +241,10 @@ export function FlightStats({ data }: FlightStatsProps) {
     }
   };
 
-  const batteryCapsuleLabel = flight.batterySerial
-    ? getPairedBatteryDisplayName(flight.batterySerial, batteryPairIndex, getBatteryDisplayName)
-    : null;
+  const batterySerials = getFlightBatterySerials(flight);
+  const batteryCapsuleLabel = batterySerials.length > 1
+    ? batterySerials.map(getBatteryDisplayName).join(' + ')
+    : batterySerials[0] && getPairedBatteryDisplayName(batterySerials[0], batteryPairIndex, getBatteryDisplayName);
   const batteryCapsuleIsDecommissioned = batteryCapsuleLabel ? isDecommissioned(batteryCapsuleLabel) : false;
 
   return (
@@ -268,7 +269,7 @@ export function FlightStats({ data }: FlightStatsProps) {
             </p>
           )}
           <div className="text-sm text-gray-400 flex flex-wrap items-center gap-2 mt-2">
-            {formatDateTime(flight.startTime, dateLocale, appLanguage, timeFormat === '24h' ? false : true)}
+            {formatFlightDateTime(flight, dateLocale, appLanguage, timeFormat !== '24h')}
             {flight.aircraftName && (
               <span className={`px-2 py-0.5 rounded-full text-xs border ${flight.droneSerial && isDecommissioned(getDroneDisplayName(flight.droneSerial, flight.aircraftName || flight.droneModel || ''))
                 ? 'border-gray-500/40 text-gray-400 bg-gray-500/15'
@@ -285,7 +286,7 @@ export function FlightStats({ data }: FlightStatsProps) {
                 {t('flightStats.sn')} {getDisplaySerial(flight.droneSerial)}
               </span>
             )}
-            {flight.batterySerial && (
+            {batteryCapsuleLabel && (
               <span className={`px-2 py-0.5 rounded-full text-xs border ${batteryCapsuleIsDecommissioned
                 ? 'border-gray-500/40 text-gray-400 bg-gray-500/15'
                 : 'border-drone-accent/40 text-drone-accent bg-drone-accent/10'

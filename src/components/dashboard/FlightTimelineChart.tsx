@@ -13,7 +13,7 @@ const TOP_MARGIN = 28;
 const ZOOM_ID = 'flight-timeline';
 const CHART_STYLE = { height: 310 };
 
-export type TimelinePoint = [time: number, value: number | null];
+export type TimelinePoint = [time: number, value: number | null, tooltipDetail?: string];
 export type TimelineSeries = LineSeriesOption & { id: string; name: string; data: TimelinePoint[] };
 
 interface FlightTimelineChartProps {
@@ -36,7 +36,7 @@ export function getReplayTime(progress: number, times: number[], duration: numbe
   return start + (end - start) * (index - lower);
 }
 
-function nearestValue(points: TimelinePoint[], time: number): number | null {
+function nearestPoint(points: TimelinePoint[], time: number): TimelinePoint | undefined {
   let first = 0;
   let end = points.length;
   while (first < end) {
@@ -46,8 +46,13 @@ function nearestValue(points: TimelinePoint[], time: number): number | null {
   }
   const previous = points[first - 1];
   const next = points[first];
-  if (previous && (!next || time - previous[0] <= next[0] - time)) return previous[1];
-  return next?.[1] ?? null;
+  if (previous && (!next || time - previous[0] <= next[0] - time)) return previous;
+  return next;
+}
+
+function tooltipValue(value: unknown, detail: unknown, locale: string): string {
+  const number = detailNumber(value, 3, locale);
+  return typeof detail === 'string' && detail ? `${number} (${format.encodeHTML(detail)})` : number;
 }
 
 function elapsedTime(seconds: number): string {
@@ -118,7 +123,8 @@ export function FlightTimelineChart({ series, duration, unit, markers, replayTim
     series.forEach((line, index) => {
       if (hidden.has(line.name)) return;
       const marker = format.getTooltipMarker(chartSeriesColors[index % chartSeriesColors.length]);
-      const value = detailNumber(nearestValue(line.data, time), 3, locale);
+      const point = nearestPoint(line.data, time);
+      const value = tooltipValue(point?.[1], point?.[2], locale);
       lines.push(`${marker}${format.encodeHTML(line.name)} <strong>${value}</strong>`);
     });
     chart.dispatchAction({ type: 'showTip', x, y, tooltip: { formatter: () => lines.join('<br>') } });
@@ -150,8 +156,9 @@ export function FlightTimelineChart({ series, duration, unit, markers, replayTim
             if (seen.has(point.seriesIndex)) continue;
             seen.add(point.seriesIndex);
             const marker = typeof point.marker === 'string' ? point.marker : '';
-            const value = Array.isArray(point.value) ? point.value[1] : undefined;
-            lines.push(`${marker}${format.encodeHTML(point.seriesName ?? '')} <strong>${detailNumber(value, 3, locale)}</strong>`);
+            const data = Array.isArray(point.value) ? point.value : undefined;
+            const value = tooltipValue(data?.[1], data?.[2], locale);
+            lines.push(`${marker}${format.encodeHTML(point.seriesName ?? '')} <strong>${value}</strong>`);
           }
           return lines.join('<br>');
         },

@@ -699,6 +699,16 @@
     "voltage": "전압",
     "battTemp": "배터리 온도",
     "satellites": "위성 수",
+    "windDirections": {
+      "North": "북",
+      "NorthEast": "북동",
+      "East": "동",
+      "SouthEast": "남동",
+      "South": "남",
+      "SouthWest": "남서",
+      "West": "서",
+      "NorthWest": "북서"
+    },
     "pitch": "피치",
     "roll": "롤",
     "yaw": "요",

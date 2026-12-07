@@ -22,7 +22,9 @@ import { FlightMessagesModal } from './FlightMessagesModal';
 import { Overview } from './Overview';
 import { ProfileSelector } from './ProfileSelector';
 import { isWebMode } from '@/lib/api';
+import { getDetailSamples } from '@/lib/flightDetailSamples';
 import { useIsMobileRuntime } from '@/hooks/platform/useIsMobileRuntime';
+import type { DetailSample } from '@/types';
 
 const ChatPanel = lazy(() => import('@/components/chat/ChatPanel').then(module => ({ default: module.ChatPanel })));
 
@@ -51,6 +53,22 @@ export function Dashboard() {
   const flightScrollRef = useRef<HTMLDivElement>(null);
   const [activeView, setActiveView] = useState<'flights' | 'overview' | 'chat'>(() => window.location.hash === '#chat' ? 'chat' : 'overview');
   const activeChatProfile = useFlightStore(state => state.activeProfile);
+  const [environment, setEnvironment] = useState<{ flightId: number; profile: string; rows: DetailSample[] | null }>();
+  const environmentFlightId = currentFlightData?.details?.capabilities.includes('environment') && activeView === 'flights'
+    ? currentFlightData.flight.id : undefined;
+  const environmentSamples = environment && environment.flightId === environmentFlightId && environment.profile === activeChatProfile
+    ? environment.rows : undefined;
+
+  useEffect(() => {
+    if (environmentFlightId === undefined || environmentSamples !== undefined) return;
+    const controller = new AbortController();
+    const saveRows = (rows: DetailSample[] | null) => {
+      if (!controller.signal.aborted) setEnvironment({ flightId: environmentFlightId, profile: activeChatProfile, rows });
+    };
+    getDetailSamples(environmentFlightId, 'environment', controller.signal).then(saveRows).catch(() => saveRows(null));
+    return () => controller.abort();
+  }, [environmentFlightId, environmentSamples, activeChatProfile]);
+
   // Report links stay scoped to the profile that generated their evidence.
   useEffect(() => {
     if (!isFlightsInitialized) return;
@@ -849,6 +867,7 @@ export function Dashboard() {
                         homeLon={currentFlightData!.flight.homeLon}
                         durationSecs={currentFlightData!.flight.durationSecs}
                         telemetry={currentFlightData!.telemetry}
+                        environmentSamples={environmentSamples}
                         themeMode={themeMode}
                         messages={currentFlightData!.messages}
                       />
@@ -858,6 +877,8 @@ export function Dashboard() {
                 <FlightDetailsPanel
                   key={currentFlightData.flight.id}
                   data={currentFlightData}
+                  environmentSamples={environmentSamples}
+                  onRetryEnvironment={() => setEnvironment(undefined)}
                   flightScrollRef={flightScrollRef}
                   onOpenFlight={id => {
                     flightScrollRef.current?.scrollTo({ top: 0 });

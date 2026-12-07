@@ -702,6 +702,16 @@
     "voltage": "Voltage",
     "battTemp": "Batt. Temp",
     "satellites": "Satellites",
+    "windDirections": {
+      "North": "N",
+      "NorthEast": "NE",
+      "East": "E",
+      "SouthEast": "SE",
+      "South": "S",
+      "SouthWest": "SW",
+      "West": "W",
+      "NorthWest": "NW"
+    },
     "pitch": "Pitch",
     "roll": "Roll",
     "yaw": "Yaw",

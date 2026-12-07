@@ -2118,7 +2118,7 @@ fn telemetry_info_messages(frames: &[Frame]) -> Vec<FlightMessage> {
     ];
 
     for frame in frames {
-        let timestamp_ms = (frame.custom.time * 1000.0).round() as i64;
+        let timestamp_ms = crate::flight_details::elapsed_ms(frame);
         let mut record = |source: &str, code: String, message| {
             messages.push(FlightMessage {
                 timestamp_ms,
