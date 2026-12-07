@@ -6,7 +6,7 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import Map, { NavigationControl, AttributionControl, Marker, Source, Layer, useControl } from 'react-map-gl/maplibre';
 import type { MapRef } from 'react-map-gl/maplibre';
-import type { RasterDEMSourceSpecification } from 'maplibre-gl';
+import { MercatorCoordinate, type RasterDEMSourceSpecification } from 'maplibre-gl';
 import { PathLayer, ScatterplotLayer, TextLayer, IconLayer } from '@deck.gl/layers';
 import { MapLibreOverlay } from '@deck.gl/maplibre';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -41,17 +41,40 @@ type ColorByMode =
   | 'satelliteCount';
 
 const TERRAIN_SOURCE_ID = 'terrain-dem';
+const TERRAIN_TILE_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const TERRAIN_TILE_SIZE = 256;
+const TERRAIN_MAX_ZOOM = 15;
 const TERRAIN_SOURCE: RasterDEMSourceSpecification = {
   type: 'raster-dem',
-  tiles: [
-    'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
-  ],
-  tileSize: 256,
-  maxzoom: 15,
+  tiles: [TERRAIN_TILE_URL],
+  tileSize: TERRAIN_TILE_SIZE,
+  maxzoom: TERRAIN_MAX_ZOOM,
   encoding: 'terrarium',
   attribution: '<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener noreferrer">Terrain Tiles</a>',
 };
-const TERRAIN_PROFILE_MAX_SAMPLES = 1000;
+
+/** Read the takeoff elevation at a fixed DEM resolution, even offscreen. */
+async function readTakeoffElevation(lng: number, lat: number): Promise<number> {
+  const position = MercatorCoordinate.fromLngLat([lng, lat]);
+  const worldSize = 2 ** TERRAIN_MAX_ZOOM * TERRAIN_TILE_SIZE;
+  const pixelX = ((Math.floor(position.x * worldSize) % worldSize) + worldSize) % worldSize;
+  const pixelY = Math.max(0, Math.min(worldSize - 1, Math.floor(position.y * worldSize)));
+  const image = new Image();
+  image.crossOrigin = 'anonymous';
+  image.src = TERRAIN_TILE_URL
+    .replace('{z}', String(TERRAIN_MAX_ZOOM))
+    .replace('{x}', String(Math.floor(pixelX / TERRAIN_TILE_SIZE)))
+    .replace('{y}', String(Math.floor(pixelY / TERRAIN_TILE_SIZE)));
+  await image.decode();
+
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Could not read the terrain tile');
+  context.drawImage(image, pixelX % TERRAIN_TILE_SIZE, pixelY % TERRAIN_TILE_SIZE, 1, 1, 0, 0, 1, 1);
+  const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+  return red * 256 + green + blue / 256 - 32768;
+}
 
 const getSessionBool = (key: string, fallback: boolean) => {
   if (typeof window === 'undefined') return fallback;
@@ -154,22 +177,6 @@ function downsample(
   }
   result.push(points[points.length - 1]);
   return result;
-}
-
-/** Interpolate the sampled terrain height at a normalized point along the flight. */
-function terrainElevationAt(
-  profile: number[],
-  progress: number,
-  fallback: number,
-): number {
-  if (profile.length === 0) return fallback;
-  if (profile.length === 1) return profile[0];
-
-  const index = Math.max(0, Math.min(1, progress)) * (profile.length - 1);
-  const lower = Math.floor(index);
-  const upper = Math.min(lower + 1, profile.length - 1);
-  const fraction = index - lower;
-  return profile[lower] + (profile[upper] - profile[lower]) * fraction;
 }
 
 // ─── Haversine distance in meters ───────────────────────────────────────────
@@ -452,61 +459,48 @@ export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, tel
   const mapRef = useRef<MapRef | null>(null);
   const overlayRef = useRef<MapLibreOverlay | null>(null);
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const [groundElevation, setGroundElevation] = useState(0);
-  const [terrainElevationProfile, setTerrainElevationProfile] = useState<number[]>([]);
-  const updateGroundElevation = useCallback(() => {
+  const hasHomeLocation = homeLat != null && homeLon != null
+    && Math.abs(homeLat) <= 90 && Math.abs(homeLon) <= 180
+    && (Math.abs(homeLat) > 0.000001 || Math.abs(homeLon) > 0.000001);
+  const takeoffLng = hasHomeLocation ? homeLon : track[0]?.[0];
+  const takeoffLat = hasHomeLocation ? homeLat : track[0]?.[1];
+  const takeoffKey = `${takeoffLng},${takeoffLat}`;
+  const [sample, setSample] = useState<{ key: string; elevation: number; fixed: boolean } | null>(null);
+  const takeoffSample = sample?.key === takeoffKey ? sample : null;
+  const fixedElevation = takeoffSample?.fixed ?? false;
+
+  useEffect(() => {
+    if (!is3D || takeoffLng == null || takeoffLat == null || fixedElevation) return;
+    let active = true;
+    readTakeoffElevation(takeoffLng, takeoffLat)
+      .then((elevation) => {
+        if (active) setSample({ key: takeoffKey, elevation, fixed: true });
+      })
+      .catch(() => {
+        // MapLibre can still supply a lower-resolution elevation from a loaded tile.
+      });
+    return () => { active = false; };
+  }, [is3D, takeoffLng, takeoffLat, takeoffKey, fixedElevation]);
+
+  const updateTakeoffElevation = useCallback(() => {
     const map = mapRef.current?.getMap();
-    const lng = homeLon ?? track[0]?.[0];
-    const lat = homeLat ?? track[0]?.[1];
-    const elevation = is3D && map?.getTerrain() && lng != null && lat != null
-      ? map.queryTerrainElevation([lng, lat])
-      : 0;
-    setGroundElevation(elevation != null && Number.isFinite(elevation) ? elevation : 0);
-  }, [homeLat, homeLon, track, is3D]);
-  useEffect(updateGroundElevation, [updateGroundElevation]);
+    if (!is3D || !map?.getTerrain() || takeoffLng == null || takeoffLat == null || fixedElevation) return;
 
-  const updateTerrainElevationProfile = useCallback(() => {
-    const map = mapRef.current?.getMap();
-    if (!is3D || !map?.getTerrain() || track.length === 0) {
-      setTerrainElevationProfile((current) => current.length === 0 ? current : []);
-      return;
-    }
+    // MapLibre returns zero when a DEM tile is unavailable, for example after panning away.
+    const elevation = map.queryTerrainElevation([takeoffLng, takeoffLat]);
+    if (!elevation || !Number.isFinite(elevation)) return;
+    setSample(current => (
+      current?.key === takeoffKey && (current.fixed || current.elevation === elevation)
+        ? current
+        : { key: takeoffKey, elevation, fixed: false }
+    ));
+  }, [is3D, takeoffLng, takeoffLat, takeoffKey, fixedElevation]);
+  useEffect(updateTakeoffElevation, [updateTakeoffElevation]);
 
-    // Sampling keeps idle updates inexpensive while retaining the exact first
-    // and last terrain heights. Rendered points interpolate between samples.
-    const sampleCount = Math.min(track.length, TERRAIN_PROFILE_MAX_SAMPLES);
-    const sampled: (number | null)[] = new Array(sampleCount);
-    for (let i = 0; i < sampleCount; i++) {
-      const trackIndex = sampleCount === 1
-        ? 0
-        : Math.round((i / (sampleCount - 1)) * (track.length - 1));
-      const point = track[trackIndex];
-      const elevation = map.queryTerrainElevation([point[0], point[1]]);
-      sampled[i] = elevation != null && Number.isFinite(elevation) ? elevation : null;
-    }
-
-    // DEM tiles can finish at slightly different times. Fill temporary gaps
-    // with the nearest available sample until the next idle event refreshes it.
-    let nearest = sampled.find((elevation): elevation is number => elevation != null)
-      ?? groundElevation;
-    for (let i = 0; i < sampled.length; i++) {
-      const elevation = sampled[i];
-      if (elevation == null) sampled[i] = nearest;
-      else nearest = elevation;
-    }
-
-    const next = sampled as number[];
-    setTerrainElevationProfile((current) => {
-      if (
-        current.length === next.length &&
-        current.every((value, index) => Math.abs(value - next[index]) < 0.1)
-      ) {
-        return current;
-      }
-      return next;
-    });
-  }, [groundElevation, is3D, track]);
-  useEffect(updateTerrainElevationProfile, [updateTerrainElevationProfile]);
+  const takeoffElevation = takeoffSample?.elevation ?? 0;
+  const renderAltitude = useCallback((relativeAltitude: number) => (
+    is3D ? takeoffElevation + relativeAltitude : 0
+  ), [is3D, takeoffElevation]);
 
   // Capture map snapshot when requested (for FlyCard export)
   // MapLibreOverlay with interleaved: false renders deck.gl layers on a
@@ -702,19 +696,8 @@ export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, tel
     const lng = pLo[0] + (pHi[0] - pLo[0]) * frac;
     const lat = pLo[1] + (pHi[1] - pLo[1]) * frac;
     const alt = pLo[2] + (pHi[2] - pLo[2]) * frac;
-    const terrainElevation = terrainElevationAt(
-      terrainElevationProfile,
-      replayProgress,
-      groundElevation,
-    );
-    return {
-      lng,
-      lat,
-      alt: is3D
-        ? terrainElevation + Math.max(0, alt)
-        : 0,
-    };
-  }, [track, replayProgress, is3D, groundElevation, terrainElevationProfile]);
+    return { lng, lat, alt: renderAltitude(alt) };
+  }, [track, replayProgress, renderAltitude]);
 
   // Sync replay progress to store for chart axis pointer
   useEffect(() => {
@@ -928,7 +911,7 @@ export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, tel
         latitude: lat,
         zoom,
       }));
-    } else if (homeLat != null && homeLon != null) {
+    } else if (hasHomeLocation) {
       // Manual entry with no track - center on home location
       setViewState((prev) => ({
         ...prev,
@@ -937,7 +920,7 @@ export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, tel
         zoom: 15,
       }));
     }
-  }, [track, homeLat, homeLon]);
+  }, [track, hasHomeLocation, homeLat, homeLon]);
 
   // Smooth the complete GPS track so telemetry-to-path indices and gradient
   // domains remain stable while replay clips the visible portion of the path.
@@ -974,12 +957,6 @@ export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, tel
   const deckPathData = useMemo(() => {
     if (visibleSmoothedTrack.length < 2) return [];
 
-    // Flight heights are relative; deck.gl needs an absolute elevation at each
-    // coordinate so a route crossing higher terrain is not buried by the DEM.
-    const toAlt = (altitude: number, progress: number) => is3D
-      ? terrainElevationAt(terrainElevationProfile, progress, groundElevation)
-        + Math.max(0, altitude)
-      : 0;
     // `n` and `rawN` intentionally describe the complete flight. `renderN`
     // only controls how many already-colored segments are drawn during replay.
     const n = smoothedTrack.length;
@@ -995,8 +972,8 @@ export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, tel
       // When 3D terrain is on, use deck.gl PathLayer for altitude.
       // When flat 2D, the MapLibre native line layer handles rendering.
       if (!is3D) return [];
-      const full: [number, number, number][] = visibleSmoothedTrack.map(([lng, lat, alt], index) => [
-        lng, lat, toAlt(alt, index / Math.max(1, n - 1)),
+      const full: [number, number, number][] = visibleSmoothedTrack.map(([lng, lat, alt]) => [
+        lng, lat, renderAltitude(alt),
       ]);
       const path = downsample(full, 2000);
       return [{
@@ -1209,8 +1186,8 @@ export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, tel
 
       const [lng1, lat1, alt1] = ptA;
       const [lng2, lat2, alt2] = ptB;
-      const pt1: [number, number, number] = [lng1, lat1, toAlt(alt1, i / Math.max(1, n - 1))];
-      const pt2: [number, number, number] = [lng2, lat2, toAlt(alt2, (i + 1) / Math.max(1, n - 1))];
+      const pt1: [number, number, number] = [lng1, lat1, renderAltitude(alt1)];
+      const pt2: [number, number, number] = [lng2, lat2, renderAltitude(alt2)];
 
       // Check if color is close enough to current batch color
       const similarColor = batchColor &&
@@ -1237,7 +1214,7 @@ export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, tel
     flushBatch();
 
     return segments;
-  }, [is3D, groundElevation, terrainElevationProfile, smoothedTrack, visibleSmoothedTrack, track.length, colorBy, homeLat, homeLon, telemetry, durationSecs, showTooltip, simplified]);
+  }, [is3D, renderAltitude, smoothedTrack, visibleSmoothedTrack, track.length, colorBy, homeLat, homeLon, telemetry, durationSecs, showTooltip, simplified]);
 
   // ── Simplified 2D: GeoJSON for MapLibre native line layer ──────
   const simplifiedPathGeoJSON = useMemo(() => {
@@ -1328,9 +1305,9 @@ export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, tel
     if (!showMedia || mediaTelemetry?.flightId !== flightId) return [];
     return getMediaPoints(mediaTelemetry.telemetry, is3D).map((point) => ({
       ...point,
-      position: [point.position[0], point.position[1], point.position[2] + (is3D ? groundElevation : 0)] as [number, number, number],
+      position: [point.position[0], point.position[1], renderAltitude(point.position[2])],
     }));
-  }, [flightId, mediaTelemetry, showMedia, is3D, groundElevation]);
+  }, [flightId, mediaTelemetry, showMedia, is3D, renderAltitude]);
 
   // Cluster points within 0.5 meters of each other
   // For mixed types at same location, create separate markers for each type
@@ -1574,7 +1551,8 @@ export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, tel
         map.addSource(TERRAIN_SOURCE_ID, TERRAIN_SOURCE);
       }
       if (map.getTerrain()?.source !== TERRAIN_SOURCE_ID) {
-        map.setTerrain({ source: TERRAIN_SOURCE_ID, exaggeration: 1.4 });
+        // Keep the terrain and absolute flight elevations on the same vertical scale.
+        map.setTerrain({ source: TERRAIN_SOURCE_ID, exaggeration: 1 });
       }
     } catch (e) {
       console.warn('[FlightMap] Failed to enable terrain:', e);
@@ -1701,9 +1679,6 @@ export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, tel
     };
   }, []);
 
-  // Check if we have any location data to display
-  const hasHomeLocation = homeLat != null && homeLon != null && (Math.abs(homeLat) > 0.000001 || Math.abs(homeLon) > 0.000001);
-
   if (track.length === 0 && !hasHomeLocation) {
     return (
       <div className="h-full flex items-center justify-center bg-drone-dark">
@@ -1746,11 +1721,10 @@ export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, tel
         canvasContextAttributes={{ preserveDrawingBuffer: true }}
         ref={mapRef}
         onMove={handleMapMove}
-        onSourceData={updateGroundElevation}
-        onIdle={() => {
-          updateGroundElevation();
-          updateTerrainElevationProfile();
+        onSourceData={(event) => {
+          if (event.sourceId === TERRAIN_SOURCE_ID) updateTakeoffElevation();
         }}
+        onIdle={updateTakeoffElevation}
         onLoad={() => {
           if (is3D) {
             enableTerrain();
@@ -1922,7 +1896,7 @@ export function FlightMap({ flightId, track, homeLat, homeLon, durationSecs, tel
         )}
 
         {/* Home Marker — "H" in a circle */}
-        {homeLat != null && homeLon != null && Math.abs(homeLat) > 0.000001 && (
+        {hasHomeLocation && (
           <Marker longitude={homeLon} latitude={homeLat} anchor="center">
             <div className="w-6 h-6 rounded-full border-2 border-white bg-sky-500 flex items-center justify-center shadow-lg">
               <span className="text-[11px] font-bold text-white leading-none">H</span>

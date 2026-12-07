@@ -1,5 +1,5 @@
 {
-  "sourceFingerprint": "eec5de3e770a6a5ae8763eaced475167ddde0c2c73dd2c477851f0e9d90901de",
+  "sourceFingerprint": "44bff651b82ec7e213dddc27cbf538200753cb944770718a0ca63f002fd47045",
   "sourceFile": "src-tauri/src/database.rs",
   "tables": [
     {
@@ -313,6 +313,39 @@
         {
           "name": "updated_at",
           "type": "TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP"
+        }
+      ]
+    },
+    {
+      "name": "maintenance_logs",
+      "columns": [
+        {
+          "name": "id",
+          "type": "UUID PRIMARY KEY"
+        },
+        {
+          "name": "equipment_type",
+          "type": "VARCHAR NOT NULL CHECK (equipment_type IN ('battery', 'aircraft'))"
+        },
+        {
+          "name": "serials",
+          "type": "VARCHAR[] NOT NULL CHECK (len(serials) > 0)"
+        },
+        {
+          "name": "maintenance_date",
+          "type": "DATE NOT NULL"
+        },
+        {
+          "name": "reset_at",
+          "type": "BIGINT NOT NULL"
+        },
+        {
+          "name": "recorded_at",
+          "type": "BIGINT NOT NULL"
+        },
+        {
+          "name": "comment",
+          "type": "VARCHAR CHECK (length(comment) <= 200)"
         }
       ]
     },

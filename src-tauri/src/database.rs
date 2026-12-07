@@ -19,8 +19,8 @@ use thiserror::Error;
 
 use crate::models::{
     BatteryHealthPoint, BatteryUsage, DroneUsage, Flight, FlightDateCount, FlightMessage,
-    FlightMetadata, FlightTag, OverviewStats, TelemetryPoint, TelemetryRecord, TopDistanceFlight,
-    TopFlight,
+    FlightMetadata, FlightTag, MaintenanceLog, NewMaintenanceLog, OverviewStats, TelemetryPoint,
+    TelemetryRecord, TopDistanceFlight, TopFlight,
 };
 
 #[derive(Error, Debug)]
@@ -35,6 +35,9 @@ pub enum DatabaseError {
 
     #[error("Flight not found: {0}")]
     FlightNotFound(i64),
+
+    #[error("Invalid maintenance entry: {0}")]
+    InvalidMaintenance(&'static str),
 }
 
 /// Thread-safe database manager
@@ -434,6 +437,16 @@ impl Database {
                 display_name    VARCHAR NOT NULL,
                 updated_at      TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
                 PRIMARY KEY (serial, equipment_type)
+            );
+
+            CREATE TABLE IF NOT EXISTS maintenance_logs (
+                id               UUID PRIMARY KEY,
+                equipment_type   VARCHAR NOT NULL CHECK (equipment_type IN ('battery', 'aircraft')),
+                serials          VARCHAR[] NOT NULL CHECK (len(serials) > 0),
+                maintenance_date DATE NOT NULL,
+                reset_at         BIGINT NOT NULL,         -- End of the chosen day, in UTC milliseconds
+                recorded_at      BIGINT NOT NULL,         -- UTC milliseconds when the entry was saved
+                comment          VARCHAR CHECK (length(comment) <= 200)
             );
 
             -- ============================================================
@@ -2671,6 +2684,97 @@ impl Database {
         Ok((battery_names, aircraft_names))
     }
 
+    pub fn add_maintenance_log(
+        &self,
+        input: NewMaintenanceLog,
+    ) -> Result<MaintenanceLog, DatabaseError> {
+        let mut serials: Vec<_> = input
+            .serials
+            .iter()
+            .map(|serial| serial.trim().to_uppercase())
+            .filter(|serial| !serial.is_empty())
+            .collect();
+        serials.sort_unstable();
+        serials.dedup();
+        match (input.equipment_type.as_str(), serials.len()) {
+            ("aircraft", 1) | ("battery", 1 | 2) => {}
+            _ => return Err(DatabaseError::InvalidMaintenance("invalid equipment or serials")),
+        }
+        if input
+            .comment
+            .as_ref()
+            .is_some_and(|comment| comment.encode_utf16().count() > 200)
+        {
+            return Err(DatabaseError::InvalidMaintenance(
+                "comment exceeds 200 characters",
+            ));
+        }
+        if chrono::DateTime::from_timestamp_millis(input.reset_at).is_none() {
+            return Err(DatabaseError::InvalidMaintenance("invalid reset time"));
+        }
+        let comment = input
+            .comment
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty());
+        let entry = MaintenanceLog {
+            id: uuid::Uuid::new_v4().to_string(),
+            equipment_type: input.equipment_type,
+            serials,
+            maintenance_date: input.maintenance_date.to_string(),
+            reset_at: input.reset_at,
+            recorded_at: Utc::now().timestamp_millis(),
+            comment: comment.map(str::to_owned),
+        };
+        let serials_json = serde_json::to_string(&entry.serials)
+            .map_err(|error| DatabaseError::Worker(error.to_string()))?;
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO maintenance_logs (id, equipment_type, serials, maintenance_date, reset_at, recorded_at, comment)
+             VALUES (?::UUID, ?, ?::JSON::VARCHAR[], ?::DATE, ?, ?, ?)",
+            params![
+                entry.id,
+                entry.equipment_type,
+                serials_json,
+                entry.maintenance_date,
+                entry.reset_at,
+                entry.recorded_at,
+                entry.comment,
+            ],
+        )?;
+        Ok(entry)
+    }
+
+    pub fn get_maintenance_logs(&self) -> Result<Vec<MaintenanceLog>, DatabaseError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id::VARCHAR, equipment_type, to_json(serials)::VARCHAR, maintenance_date::VARCHAR,
+                    reset_at, recorded_at, comment FROM maintenance_logs",
+        )?;
+        let entries = stmt
+            .query_map([], |row| {
+                let serials_json: String = row.get(2)?;
+                let serials = serde_json::from_str(&serials_json).map_err(|error| {
+                    duckdb::Error::FromSqlConversionFailure(
+                        2,
+                        duckdb::types::Type::Text,
+                        Box::new(error),
+                    )
+                })?;
+                Ok(MaintenanceLog {
+                    id: row.get(0)?,
+                    equipment_type: row.get(1)?,
+                    serials,
+                    maintenance_date: row.get(3)?,
+                    reset_at: row.get(4)?,
+                    recorded_at: row.get(5)?,
+                    comment: row.get(6)?,
+                })
+            })?
+            .collect::<DuckResult<Vec<_>>>()?;
+        Ok(entries)
+    }
+
     /// Check if a file has already been imported (by hash)
     /// Returns the display_name of the matching flight if found, None otherwise
     pub fn is_file_imported(&self, file_hash: &str) -> Result<Option<String>, DatabaseError> {
@@ -3228,6 +3332,7 @@ impl Database {
             "flight_details",
             "flight_batteries",
             "flight_detail_samples",
+            "maintenance_logs",
         ] {
             conn.execute_batch(&format!(
                 "COPY {table} TO '{}' (FORMAT PARQUET, COMPRESSION ZSTD)",
@@ -3298,6 +3403,7 @@ impl Database {
             "flight_details.parquet",
             "flight_batteries.parquet",
             "flight_detail_samples.parquet",
+            "maintenance_logs.parquet",
             "flights.parquet",
             "telemetry.parquet",
             "keychains.parquet",
@@ -3534,6 +3640,14 @@ impl Database {
                 "#,
                 equipment_names_path.to_string_lossy()
             ));
+        }
+
+        let maintenance_logs_path = temp_dir.join("maintenance_logs.parquet");
+        if maintenance_logs_path.exists() {
+            conn.execute(
+                "INSERT OR IGNORE INTO maintenance_logs BY NAME SELECT * FROM read_parquet(?)",
+                params![maintenance_logs_path.to_string_lossy().as_ref()],
+            )?;
         }
 
         // --- Restore flight customizations (backward compatible — may not exist in old backups) ---
@@ -3790,6 +3904,44 @@ mod tests {
             leftovers
         );
         drop(first);
+    }
+
+    #[test]
+    fn maintenance_logs_round_trip_through_backup_without_duplicates() {
+        let source_dir = tempdir().unwrap();
+        let source = Database::new(source_dir.path().to_path_buf(), "default").unwrap();
+        let new_entry = |comment| NewMaintenanceLog {
+            equipment_type: "battery".into(),
+            serials: vec![" pack-b ".into(), "PACK-A".into()],
+            maintenance_date: chrono::NaiveDate::from_ymd_opt(2025, 11, 5).unwrap(),
+            reset_at: 1_762_387_199_999,
+            comment,
+        };
+        assert!(matches!(
+            source.add_maintenance_log(new_entry(Some("a".repeat(201)))),
+            Err(DatabaseError::InvalidMaintenance(_))
+        ));
+        let with_comment = source
+            .add_maintenance_log(new_entry(Some("  交換\nBattery contacts cleaned  ".into())))
+            .unwrap();
+        let without_comment = source.add_maintenance_log(new_entry(None)).unwrap();
+        assert_eq!(with_comment.serials, ["PACK-A", "PACK-B"]);
+        assert_eq!(
+            with_comment.comment.as_deref(),
+            Some("交換\nBattery contacts cleaned")
+        );
+        assert_eq!(without_comment.comment, None);
+
+        let backup = source_dir.path().join("maintenance.backup");
+        source.export_backup(&backup).unwrap();
+        let target_dir = tempdir().unwrap();
+        let target = Database::new(target_dir.path().to_path_buf(), "default").unwrap();
+        target.import_backup(&backup).unwrap();
+        target.import_backup(&backup).unwrap();
+        let restored = target.get_maintenance_logs().unwrap();
+        assert_eq!(restored.len(), 2);
+        assert!(restored.contains(&with_comment));
+        assert!(restored.contains(&without_comment));
     }
 
     #[test]

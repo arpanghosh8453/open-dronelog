@@ -6,6 +6,28 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewMaintenanceLog {
+    pub equipment_type: String,
+    pub serials: Vec<String>,
+    pub maintenance_date: chrono::NaiveDate,
+    pub reset_at: i64,
+    pub comment: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MaintenanceLog {
+    pub id: String,
+    pub equipment_type: String,
+    pub serials: Vec<String>,
+    pub maintenance_date: String,
+    pub reset_at: i64,
+    pub recorded_at: i64,
+    pub comment: Option<String>,
+}
+
 /// Flight metadata stored in the flights table
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FlightMetadata {
@@ -498,7 +520,7 @@ impl TelemetryData {
                 if lat_v.abs() < 0.000001 && lng_v.abs() < 0.000001 {
                     return None;
                 }
-                let height_v = h.or(*vps).or(*alt).unwrap_or(0.0);
+                let height_v = h.or(*alt).or(*vps).unwrap_or(0.0);
                 Some([lng_v, lat_v, height_v])
             })
             .collect();

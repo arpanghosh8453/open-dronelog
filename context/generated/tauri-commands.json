@@ -1,8 +1,9 @@
 {
-  "sourceFingerprint": "c21f62fd029a4d4fdc2064bc4e483f80d27a0ecbc6a58b04947adc5516f45842",
+  "sourceFingerprint": "4e6fc4d87c6216488cf65336f615bff82139a02aaaa64f4479c30ae12d096377",
   "sourceFile": "src/lib/api.ts",
   "commands": [
     "add_flight_tag",
+    "add_maintenance_log",
     "add_to_sync_blacklist",
     "chat_cancel",
     "chat_operation",
@@ -31,6 +32,7 @@
     "get_flight_detail_page",
     "get_flights",
     "get_keep_upload_settings",
+    "get_maintenance_logs",
     "get_overview_stats",
     "get_setting_value",
     "get_smart_tags_enabled",

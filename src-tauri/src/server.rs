@@ -18,8 +18,11 @@ use tokio_cron_scheduler::{Job, JobScheduler};
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::api::DjiApi;
-use crate::database::{self, Database};
-use crate::models::{FlightDataResponse, FlightTag, ImportResult, OverviewStats, TelemetryData};
+use crate::database::{self, Database, DatabaseError};
+use crate::models::{
+    FlightDataResponse, FlightTag, ImportResult, MaintenanceLog, NewMaintenanceLog, OverviewStats,
+    TelemetryData,
+};
 use crate::parser::LogParser;
 use crate::profile_auth;
 use crate::session_store::SessionStore;
@@ -815,6 +818,33 @@ async fn get_overview_stats(
         )
     })?;
     Ok(Json(stats))
+}
+
+async fn get_maintenance_logs(
+    pdb: ProfileDb,
+) -> Result<Json<Vec<MaintenanceLog>>, (StatusCode, Json<ErrorResponse>)> {
+    pdb.db
+        .run_blocking(Database::get_maintenance_logs)
+        .await
+        .map(Json)
+        .map_err(|error| err_response(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+}
+
+async fn add_maintenance_log(
+    pdb: ProfileDb,
+    Json(entry): Json<NewMaintenanceLog>,
+) -> Result<Json<MaintenanceLog>, (StatusCode, Json<ErrorResponse>)> {
+    pdb.db
+        .run_blocking(move |db| db.add_maintenance_log(entry))
+        .await
+        .map(Json)
+        .map_err(|error| {
+            let status = match error {
+                DatabaseError::InvalidMaintenance(_) => StatusCode::BAD_REQUEST,
+                _ => StatusCode::INTERNAL_SERVER_ERROR,
+            };
+            err_response(status, error.to_string())
+        })
 }
 
 /// GET /api/battery_capacity_history — Get battery full capacity history for a battery serial
@@ -3142,6 +3172,10 @@ pub(crate) fn build_router_with_mcp(
         .route("/api/flight_detail_page", get(get_flight_detail_page))
         .route("/api/equipment_usage", get(get_equipment_usage))
         .route("/api/overview", get(get_overview_stats))
+        .route(
+            "/api/maintenance_logs",
+            get(get_maintenance_logs).post(add_maintenance_log),
+        )
         .route(
             "/api/battery_capacity_history",
             get(get_battery_full_capacity_history),

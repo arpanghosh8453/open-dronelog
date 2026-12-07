@@ -1,5 +1,5 @@
 {
-  "sourceFingerprint": "a35df736cda6c8642c99fab600d4387e6295944193afd63ed404bc77800c278e",
+  "sourceFingerprint": "59896e1757c42fba11cd714a8cb6892edd9229c094ee74480064741f2cc823ef",
   "sourceFile": "src-tauri/src/server.rs",
   "routes": [
     {
@@ -46,6 +46,16 @@
       "path": "/api/overview",
       "method": "GET",
       "handler": "get_overview_stats"
+    },
+    {
+      "path": "/api/maintenance_logs",
+      "method": "GET",
+      "handler": "get_maintenance_logs"
+    },
+    {
+      "path": "/api/maintenance_logs",
+      "method": "POST",
+      "handler": "add_maintenance_log"
     },
     {
       "path": "/api/battery_capacity_history",

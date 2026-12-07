@@ -10,7 +10,9 @@
  * - "web"  (set when building for Docker/web deployment)
  */
 
-import type { DroneUsage, Flight, FlightDataResponse, FlightTag, ImportResult, OverviewStats } from '@/types';
+import type {
+  DroneUsage, Flight, FlightDataResponse, FlightTag, ImportResult, MaintenanceLog, NewMaintenanceLog, OverviewStats,
+} from '@/types';
 
 const isWeb = import.meta.env.VITE_BACKEND === 'web';
 
@@ -141,6 +143,25 @@ export async function getOverviewStats(): Promise<OverviewStats> {
   }
   const invoke = await getTauriInvoke();
   return invoke('get_overview_stats') as Promise<OverviewStats>;
+}
+
+export async function getMaintenanceLogs(): Promise<MaintenanceLog[]> {
+  if (isWeb) {
+    return fetchJson<MaintenanceLog[]>('/maintenance_logs');
+  }
+  const invoke = await getTauriInvoke();
+  return invoke('get_maintenance_logs') as Promise<MaintenanceLog[]>;
+}
+
+export async function addMaintenanceLog(entry: NewMaintenanceLog): Promise<MaintenanceLog> {
+  if (isWeb) {
+    return fetchJson<MaintenanceLog>('/maintenance_logs', {
+      method: 'POST',
+      body: JSON.stringify(entry),
+    });
+  }
+  const invoke = await getTauriInvoke();
+  return invoke('add_maintenance_log', { entry }) as Promise<MaintenanceLog>;
 }
 
 export async function getBatteryFullCapacityHistory(

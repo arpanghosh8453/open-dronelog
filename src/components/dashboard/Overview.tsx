@@ -5,13 +5,13 @@ import { getFlightBatteries, getFlightBatterySerials } from '@/lib/batteryPairs'
  * Uses sidebar filters from the flight list for all calculations
  */
 
-import { useMemo, useState, useRef, useEffect } from 'react';
+import { useMemo, useState, useRef, useEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import ReactECharts from 'echarts-for-react';
 import { type DateRange } from 'react-day-picker';
 import 'react-day-picker/dist/style.css';
-import type { Flight, OverviewStats } from '@/types';
+import type { Flight, MaintenanceLog, OverviewStats } from '@/types';
 import {
   downloadFile,
   getBatteryFullCapacityHistory,
@@ -87,10 +87,6 @@ export function Overview({ stats, flights, unitPrefs, onSelectFlight }: Overview
   const hideSerialNumbers = useFlightStore((state) => state.hideSerialNumbers);
   const overviewHighlightedFlightId = useFlightStore((state) => state.overviewHighlightedFlightId);
   const setHeatmapDateFilter = useFlightStore((state) => state.setHeatmapDateFilter);
-  const maintenanceThresholds = useFlightStore((state) => state.maintenanceThresholds);
-  const maintenanceLastReset = useFlightStore((state) => state.maintenanceLastReset);
-  const setMaintenanceThreshold = useFlightStore((state) => state.setMaintenanceThreshold);
-  const performMaintenance = useFlightStore((state) => state.performMaintenance);
   const supporterBadgeActive = useFlightStore((state) => state.supporterBadgeActive);
   const batteryPairIndex = useBatteryPairIndex();
   const resolvedTheme = useMemo(() => resolveThemeMode(themeMode), [themeMode]);
@@ -554,10 +550,6 @@ export function Overview({ stats, flights, unitPrefs, onSelectFlight }: Overview
         getBatteryDisplayName={getBatteryDisplayName}
         getDroneDisplayName={getDroneDisplayName}
         batteryPairIndex={batteryPairIndex}
-        maintenanceThresholds={maintenanceThresholds}
-        maintenanceLastReset={maintenanceLastReset}
-        setMaintenanceThreshold={setMaintenanceThreshold}
-        performMaintenance={performMaintenance}
       />
 
       {/* Donation Note */}
@@ -2362,17 +2354,9 @@ interface MaintenanceSectionProps {
   batteryPairIndex: BatteryPairIndex;
   getBatteryDisplayName: (serial: string) => string;
   getDroneDisplayName: (serial: string, fallbackName: string) => string;
-  maintenanceThresholds: {
-    battery: { flights: number; airtime: number; days: number };
-    aircraft: { flights: number; airtime: number; days: number };
-  };
-  maintenanceLastReset: {
-    battery: Record<string, string>;
-    aircraft: Record<string, string>;
-  };
-  setMaintenanceThreshold: (type: 'battery' | 'aircraft', field: 'flights' | 'airtime' | 'days', value: number) => void;
-  performMaintenance: (type: 'battery' | 'aircraft', serial: string, date?: Date) => void;
 }
+
+const MAINTENANCE_COMMENT_LIMIT = 200;
 
 function MaintenanceSection({
   batteries,
@@ -2382,18 +2366,26 @@ function MaintenanceSection({
   batteryPairIndex,
   getBatteryDisplayName,
   getDroneDisplayName,
-  maintenanceThresholds,
-  maintenanceLastReset,
-  setMaintenanceThreshold,
-  performMaintenance,
 }: MaintenanceSectionProps) {
   const { t } = useTranslation();
   const dateLocale = useFlightStore((state) => state.dateLocale);
   const appLanguage = useFlightStore((state) => state.appLanguage);
+  const timeFormat = useFlightStore((state) => state.timeFormat);
+  const maintenanceThresholds = useFlightStore((state) => state.maintenanceThresholds);
+  const setMaintenanceThreshold = useFlightStore((state) => state.setMaintenanceThreshold);
+  const legacyMaintenanceResets = useFlightStore((state) => state.legacyMaintenanceResets);
+  const maintenanceLogs = useFlightStore((state) => state.maintenanceLogs);
+  const maintenanceLogsStatus = useFlightStore((state) => state.maintenanceLogsStatus);
+  const addMaintenanceLog = useFlightStore((state) => state.addMaintenanceLog);
+  const loadMaintenanceLogs = useFlightStore((state) => state.loadMaintenanceLogs);
+  const sectionId = useId();
 
   // Expanded items (click to toggle)
   const [expandedBatteries, setExpandedBatteries] = useState<Set<string>>(new Set());
   const [expandedAircrafts, setExpandedAircrafts] = useState<Set<string>>(new Set());
+  const [expandedHistories, setExpandedHistories] = useState<Set<string>>(new Set());
+  const [maintenanceComments, setMaintenanceComments] = useState<Record<string, string>>({});
+  const [saveStates, setSaveStates] = useState<Partial<Record<string, 'saving' | 'error'>>>({});
 
   // Search filters
   const [batterySearch, setBatterySearch] = useState('');
@@ -2451,41 +2443,37 @@ function MaintenanceSection({
     return fmtDateDisplay(date, dateLocale, appLanguage);
   };
 
-  // Handle battery maintenance performed
-  const handleBatteryMaintenance = (serial: string) => {
-    const date = getBatteryMaintenanceDate(serial);
-    const maintenanceDate = new Date(date);
-    maintenanceDate.setHours(23, 59, 59, 999);
-    const members = getBatteryGroupMembers(serial, batteryPairIndex);
-    const relevant = members.length > 0 ? members : [normalizeSerial(serial)];
-    console.debug('[battery-pairs] applying battery maintenance reset', {
-      selectedSerial: normalizeSerial(serial),
-      affectedSerials: relevant,
-      maintenanceDate: maintenanceDate.toISOString(),
-    });
-    for (const member of relevant) {
-      performMaintenance('battery', member, maintenanceDate);
+  const handleMaintenance = async (
+    key: string,
+    type: MaintenanceLog['equipmentType'],
+    serial: string,
+    serials: string[],
+  ) => {
+    const date = type === 'battery' ? getBatteryMaintenanceDate(serial) : getAircraftMaintenanceDate(serial);
+    const cutoff = new Date(date);
+    cutoff.setHours(23, 59, 59, 999);
+    setSaveStates(prev => ({ ...prev, [key]: 'saving' }));
+    try {
+      await addMaintenanceLog({
+        equipmentType: type,
+        serials,
+        maintenanceDate: formatDateNumeric(date, 'YYYY-MM-DD'),
+        resetAt: cutoff.getTime(),
+        comment: maintenanceComments[key]?.trim() || null,
+      });
+      const setDates = type === 'battery' ? setBatteryMaintenanceDates : setAircraftMaintenanceDates;
+      setDates(prev => {
+        const updated = { ...prev };
+        for (const member of serials) delete updated[member];
+        delete updated[serial];
+        return updated;
+      });
+      setMaintenanceComments(prev => ({ ...prev, [key]: '' }));
+      setSaveStates(prev => ({ ...prev, [key]: undefined }));
+    } catch (error) {
+      console.warn('Failed to save maintenance entry:', error);
+      setSaveStates(prev => ({ ...prev, [key]: 'error' }));
     }
-    setBatteryMaintenanceDates(prev => {
-      const updated = { ...prev };
-      for (const member of relevant) {
-        delete updated[member];
-      }
-      return updated;
-    });
-  };
-
-  // Handle aircraft maintenance performed
-  const handleAircraftMaintenance = (serial: string) => {
-    const date = getAircraftMaintenanceDate(serial);
-    const maintenanceDate = new Date(date);
-    maintenanceDate.setHours(23, 59, 59, 999);
-    performMaintenance('aircraft', serial, maintenanceDate);
-    setAircraftMaintenanceDates(prev => {
-      const updated = { ...prev };
-      delete updated[serial];
-      return updated;
-    });
   };
 
   // Toggle expand/collapse
@@ -2517,27 +2505,48 @@ function MaintenanceSection({
     setAircraftDaysThreshold(String(maintenanceThresholds.aircraft.days));
   }, [maintenanceThresholds]);
 
+  const lastResets = useMemo(() => {
+    const resets = {
+      battery: new Map<string, { cutoff: Date; date: Date }>(),
+      aircraft: new Map<string, { cutoff: Date; date: Date }>(),
+    };
+    for (const type of ['battery', 'aircraft'] as const) {
+      for (const [serial, timestamp] of Object.entries(legacyMaintenanceResets[type])) {
+        const date = new Date(timestamp);
+        if (Number.isFinite(date.getTime())) resets[type].set(serial, { cutoff: date, date });
+      }
+    }
+    for (const log of maintenanceLogs) {
+      const equipmentResets = resets[log.equipmentType];
+      for (const serial of log.serials) {
+        if (log.resetAt >= (equipmentResets.get(serial)?.cutoff.getTime() ?? -Infinity)) {
+          equipmentResets.set(serial, {
+            cutoff: new Date(log.resetAt),
+            date: new Date(`${log.maintenanceDate}T00:00:00`),
+          });
+        }
+      }
+    }
+    return resets;
+  }, [legacyMaintenanceResets, maintenanceLogs]);
+
   // Calculate maintenance progress for a battery
   const getBatteryProgress = (batterySerial: string) => {
     const normalizedSerial = normalizeSerial(batterySerial);
     const members = getBatteryGroupMembers(normalizedSerial, batteryPairIndex);
     const relevant = members.length > 0 ? members : [normalizedSerial];
 
-    let lastResetDate: Date | null = null;
+    let lastReset: { cutoff: Date; date: Date } | undefined;
     for (const member of relevant) {
-      const lastResetTime = maintenanceLastReset.battery[member];
-      if (!lastResetTime) continue;
-      const date = new Date(lastResetTime);
-      if (!lastResetDate || date > lastResetDate) {
-        lastResetDate = date;
-      }
+      const reset = lastResets.battery.get(member);
+      if (reset && (!lastReset || reset.cutoff > lastReset.cutoff)) lastReset = reset;
     }
 
     const batteryFlights = flights.filter(f => {
       if (!getFlightBatterySerials(f).some(serial => relevant.includes(serial))) return false;
-      if (!lastResetDate) return true;
+      if (!lastReset) return true;
       if (!f.startTime) return true;
-      return new Date(f.startTime) > lastResetDate;
+      return new Date(f.startTime) > lastReset.cutoff;
     });
 
     const flightsSinceMaintenance = batteryFlights.length;
@@ -2546,21 +2555,20 @@ function MaintenanceSection({
     return {
       flights: flightsSinceMaintenance,
       airtime: airtimeSinceMaintenance,
-      lastReset: lastResetDate,
+      lastReset: lastReset?.date ?? null,
     };
   };
 
   // Calculate maintenance progress for an aircraft
   const getAircraftProgress = (droneSerial: string) => {
     const normalizedSerial = normalizeSerial(droneSerial);
-    const lastResetTime = maintenanceLastReset.aircraft[normalizedSerial];
-    const lastResetDate = lastResetTime ? new Date(lastResetTime) : null;
+    const lastReset = lastResets.aircraft.get(normalizedSerial);
 
     const aircraftFlights = flights.filter(f => {
       if (normalizeSerial(f.droneSerial) !== normalizedSerial) return false;
-      if (!lastResetDate) return true;
+      if (!lastReset) return true;
       if (!f.startTime) return true;
-      return new Date(f.startTime) > lastResetDate;
+      return new Date(f.startTime) > lastReset.cutoff;
     });
 
     const flightsSinceMaintenance = aircraftFlights.length;
@@ -2569,7 +2577,7 @@ function MaintenanceSection({
     return {
       flights: flightsSinceMaintenance,
       airtime: airtimeSinceMaintenance,
-      lastReset: lastResetDate,
+      lastReset: lastReset?.date ?? null,
     };
   };
 
@@ -2676,6 +2684,7 @@ function MaintenanceSection({
   const cardBg = isLight ? 'bg-white border-gray-200' : 'bg-drone-surface border-gray-700/50';
   const textPrimary = isLight ? 'text-gray-900' : 'text-white';
   const textMuted = isLight ? 'text-gray-500' : 'text-gray-500';
+  const textError = isLight ? 'text-red-700' : 'text-red-300';
   const inputBg = isLight ? 'bg-gray-100 border-gray-300' : 'bg-gray-800 border-gray-600';
   const progressBg = isLight ? 'bg-gray-200' : 'bg-gray-700/50';
 
@@ -2703,7 +2712,7 @@ function MaintenanceSection({
   /** Render a single maintenance list item (battery or aircraft) */
   const renderMaintenanceItem = (
     item: { serial: string; displayName: string; flights: number; airtime: number; lastReset: Date | null; combinedProgress: number },
-    type: 'battery' | 'aircraft',
+    type: MaintenanceLog['equipmentType'],
   ) => {
     const isExpanded = type === 'battery' ? expandedBatteries.has(item.serial) : expandedAircrafts.has(item.serial);
     const toggle = type === 'battery' ? toggleBatteryExpand : toggleAircraftExpand;
@@ -2714,7 +2723,16 @@ function MaintenanceSection({
     const setMaintenanceDate = type === 'battery' ? setBatteryMaintenanceDate : setAircraftMaintenanceDate;
     const openDatePicker = type === 'battery' ? openBatteryDatePicker : openAircraftDatePicker;
     const setOpenDatePicker = type === 'battery' ? setOpenBatteryDatePicker : setOpenAircraftDatePicker;
-    const handleMaintenance = type === 'battery' ? handleBatteryMaintenance : handleAircraftMaintenance;
+    const serials = type === 'battery' ? getBatteryGroupMembers(item.serial, batteryPairIndex) : [normalizeSerial(item.serial)];
+    const key = `${type}:${serials.join('|')}`;
+    const itemId = `${sectionId}-${encodeURIComponent(key)}`;
+    const comment = maintenanceComments[key] ?? '';
+    const isSaving = saveStates[key] === 'saving';
+    const isHistoryOpen = expandedHistories.has(key);
+    const history = isExpanded && isHistoryOpen
+      ? maintenanceLogs.filter(log => log.equipmentType === type && log.serials.some(serial => serials.includes(serial)))
+        .sort((a, b) => b.maintenanceDate.localeCompare(a.maintenanceDate) || b.recordedAt - a.recordedAt)
+      : [];
 
     return (
       <div
@@ -2728,7 +2746,9 @@ function MaintenanceSection({
         <button
           type="button"
           onClick={() => toggle(item.serial)}
-          className="w-full text-left p-3 focus:outline-none group"
+          aria-expanded={isExpanded}
+          aria-controls={isExpanded ? `${itemId}-actions` : undefined}
+          className="w-full text-left p-3 focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-drone-primary group"
         >
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -2783,16 +2803,51 @@ function MaintenanceSection({
 
         {/* Expandable maintenance actions */}
         {isExpanded && (
-          <div className={`px-3 pb-3 pt-1 border-t ${isLight ? 'border-gray-200' : 'border-gray-600/30'}`}>
-            <div className="flex items-center justify-between mb-2">
+          <div id={`${itemId}-actions`} className={`px-3 pb-3 pt-1 border-t ${isLight ? 'border-gray-200' : 'border-gray-600/30'}`}>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 mb-2">
               <span className={`text-[10px] ${textMuted}`}>
                 {t('overview.lastMaintenance', { date: formatLastReset(item.lastReset) })}
               </span>
+              <button
+                type="button"
+                aria-expanded={isHistoryOpen}
+                aria-controls={isHistoryOpen ? `${itemId}-history` : undefined}
+                onClick={() => setExpandedHistories(prev => {
+                  const next = new Set(prev);
+                  if (next.has(key)) next.delete(key);
+                  else next.add(key);
+                  return next;
+                })}
+                className="min-h-8 px-1 text-xs font-medium text-drone-primary rounded hover:underline focus-visible:outline-2 focus-visible:outline-drone-primary"
+              >
+                {t('overview.maintenanceHistory')}
+              </button>
             </div>
-            <div className="flex items-center gap-2 h-9">
+            <div className="mb-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 mb-1 text-xs">
+                <label htmlFor={`${itemId}-comment`} className={textPrimary}>
+                  {t('overview.maintenanceCommentOptional')}
+                </label>
+                <span id={`${itemId}-limit`} className="tabular-nums text-[var(--ui-muted)]">
+                  {t('overview.maintenanceCommentLength', { used: comment.length, limit: MAINTENANCE_COMMENT_LIMIT })}
+                </span>
+              </div>
+              <textarea
+                id={`${itemId}-comment`}
+                aria-describedby={`${itemId}-limit`}
+                rows={2}
+                maxLength={MAINTENANCE_COMMENT_LIMIT}
+                value={comment}
+                disabled={isSaving}
+                onChange={(e) => setMaintenanceComments(prev => ({ ...prev, [key]: e.target.value }))}
+                className={`block w-full resize-y px-2 py-1.5 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-drone-primary disabled:opacity-60 ${inputBg} ${textPrimary}`}
+              />
+            </div>
+            <div className="flex items-stretch gap-2">
               <div className="relative w-[40%]">
                 <button
                   type="button"
+                  disabled={isSaving}
                   onClick={(e) => {
                     if (openDatePicker === item.serial) {
                       setOpenDatePicker(null);
@@ -2803,7 +2858,7 @@ function MaintenanceSection({
                       setOpenDatePicker(item.serial);
                     }
                   }}
-                  className={`w-full h-9 px-3 text-xs rounded-lg border flex items-center justify-between gap-2 focus:outline-none focus:ring-1 focus:ring-drone-primary ${isLight
+                  className={`w-full h-full min-h-9 px-3 text-xs rounded-lg border flex items-center justify-between gap-2 focus:outline-none focus:ring-1 focus:ring-drone-primary disabled:opacity-60 ${isLight
                     ? 'bg-white border-gray-300 text-gray-900 hover:bg-gray-50'
                     : 'bg-drone-surface border-gray-600 text-gray-100 hover:bg-gray-700/30'
                     }`}
@@ -2840,15 +2895,65 @@ function MaintenanceSection({
                 />
               </div>
               <button
-                onClick={() => handleMaintenance(item.serial)}
-                className={`flex-1 h-9 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${isLight
+                type="button"
+                onClick={() => void handleMaintenance(key, type, item.serial, serials)}
+                disabled={isSaving}
+                className={`flex-1 min-w-0 min-h-9 px-2 py-1 text-xs leading-tight font-medium rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-drone-primary disabled:opacity-60 ${isLight
                   ? 'border-green-500 text-green-600 hover:bg-green-50'
                   : 'border-green-500/50 text-green-400 hover:bg-green-500/10'
                   }`}
               >
-                {t('overview.maintenanceDone')}
+                {isSaving ? t('overview.maintenanceSaving') : t('overview.maintenanceDone')}
               </button>
             </div>
+            {saveStates[key] === 'error' && (
+              <p role="alert" className={`mt-2 text-xs ${textError}`}>{t('overview.maintenanceSaveError')}</p>
+            )}
+            {isHistoryOpen && (
+              <div id={`${itemId}-history`} className="mt-3 pt-2 border-t border-[var(--ui-border)]">
+                {maintenanceLogsStatus === 'loading' && history.length === 0 && (
+                  <p role="status" className="py-1 text-xs text-[var(--ui-muted)]">{t('overview.maintenanceHistoryLoading')}</p>
+                )}
+                {maintenanceLogsStatus === 'error' && (
+                  <div className="flex flex-wrap items-center gap-x-2 text-xs">
+                    <p role="alert" className={textError}>{t('overview.maintenanceHistoryError')}</p>
+                    <button type="button" className="min-h-8 text-drone-primary underline" onClick={() => void loadMaintenanceLogs()}>
+                      {t('flightDetails.retry')}
+                    </button>
+                  </div>
+                )}
+                {maintenanceLogsStatus === 'ready' && history.length === 0 && (
+                  <p className="py-1 text-xs text-[var(--ui-muted)]">{t('overview.maintenanceHistoryEmpty')}</p>
+                )}
+                {history.length > 0 && (
+                  <table aria-label={t('overview.maintenanceHistory')} className="w-full table-fixed text-left text-xs">
+                    <thead className="text-[var(--ui-muted)]">
+                      <tr>
+                        <th scope="col" className="w-[26%] pr-2 pb-1 font-medium wrap-anywhere">{t('overview.maintenanceDate')}</th>
+                        <th scope="col" className="w-[30%] pr-2 pb-1 font-medium wrap-anywhere">{t('overview.maintenanceRecordedAt')}</th>
+                        <th scope="col" className="pb-1 font-medium wrap-anywhere">{t('overview.maintenanceComment')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className={`align-top ${textPrimary}`}>
+                      {history.map(log => {
+                        const recordedAt = new Date(log.recordedAt).toISOString();
+                        return (
+                          <tr key={log.id} className="border-t border-[var(--ui-border)]">
+                            <td className="py-2 pr-2 tabular-nums">
+                              <time dateTime={log.maintenanceDate}>{formatDateDisplay(new Date(`${log.maintenanceDate}T00:00:00`))}</time>
+                            </td>
+                            <td className="py-2 pr-2 tabular-nums">
+                              <time dateTime={recordedAt}>{formatDateTime(recordedAt, dateLocale, appLanguage, timeFormat !== '24h')}</time>
+                            </td>
+                            <td className="py-2 whitespace-pre-wrap wrap-anywhere">{log.comment ?? '—'}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>

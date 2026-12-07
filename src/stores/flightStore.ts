@@ -5,7 +5,7 @@
 
 import { create } from 'zustand';
 import * as api from '@/lib/api';
-import type { Flight, FlightDataResponse, ImportResult, OverviewStats } from '@/types';
+import type { Flight, FlightDataResponse, ImportResult, MaintenanceLog, NewMaintenanceLog, OverviewStats } from '@/types';
 import {
   normalizeSerial,
   LEGACY_DATE_LOCALE_MAP,
@@ -141,13 +141,15 @@ interface FlightState {
     battery: { flights: number; airtime: number; days: number };  // airtime in hours, days = overdue threshold
     aircraft: { flights: number; airtime: number; days: number }; // airtime in hours, days = overdue threshold
   };
-  maintenanceLastReset: {
+  legacyMaintenanceResets: {
     battery: Record<string, string>;  // batterySerial -> ISO timestamp
     aircraft: Record<string, string>; // droneSerial -> ISO timestamp
   };
+  maintenanceLogs: MaintenanceLog[];
+  maintenanceLogsStatus: 'loading' | 'ready' | 'error';
   setMaintenanceThreshold: (type: 'battery' | 'aircraft', field: 'flights' | 'airtime' | 'days', value: number) => void;
-  performMaintenance: (type: 'battery' | 'aircraft', serial: string, date?: Date) => void;
-  getMaintenanceLastReset: (type: 'battery' | 'aircraft', serial: string) => string | null;
+  addMaintenanceLog: (entry: NewMaintenanceLog) => Promise<void>;
+  loadMaintenanceLogs: () => Promise<void>;
 
   // Telemetry chart color overrides (fieldId -> hex color)
   telemetryColors: Record<string, string>;
@@ -337,15 +339,18 @@ export const useFlightStore = create<FlightState>((set, get) => ({
       return defaults;
     }
   })(),
-  maintenanceLastReset: (() => {
+  legacyMaintenanceResets: (() => {
     if (typeof localStorage === 'undefined') return { battery: {}, aircraft: {} };
     try {
       const stored = localStorage.getItem('maintenanceLastReset');
-      return stored ? JSON.parse(stored) : { battery: {}, aircraft: {} };
+      const parsed = stored ? JSON.parse(stored) : null;
+      return { battery: parsed?.battery ?? {}, aircraft: parsed?.aircraft ?? {} };
     } catch {
       return { battery: {}, aircraft: {} };
     }
   })(),
+  maintenanceLogs: [],
+  maintenanceLogsStatus: 'loading',
 
   // Profile management
   activeProfile: api.getProfileKey('activeProfile') || 'default',
@@ -360,20 +365,27 @@ export const useFlightStore = create<FlightState>((set, get) => ({
     }
     set({ maintenanceThresholds: thresholds });
   },
-  performMaintenance: (type, serial, date) => {
-    const normalizedSerial = normalizeSerial(serial);
-    const lastReset = { ...get().maintenanceLastReset };
-    // Use provided date or default to now
-    const maintenanceDate = date ? date.toISOString() : new Date().toISOString();
-    lastReset[type] = { ...lastReset[type], [normalizedSerial]: maintenanceDate };
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('maintenanceLastReset', JSON.stringify(lastReset));
-    }
-    set({ maintenanceLastReset: lastReset });
+  addMaintenanceLog: async (entry) => {
+    const log = await api.addMaintenanceLog(entry);
+    set((state) => ({
+      maintenanceLogs: state.maintenanceLogs.some((saved) => saved.id === log.id)
+        ? state.maintenanceLogs
+        : [...state.maintenanceLogs, log],
+    }));
   },
-  getMaintenanceLastReset: (type, serial) => {
-    const normalizedSerial = normalizeSerial(serial);
-    return get().maintenanceLastReset[type][normalizedSerial] || null;
+  loadMaintenanceLogs: async () => {
+    set({ maintenanceLogsStatus: 'loading' });
+    try {
+      const logs = await api.getMaintenanceLogs();
+      set((state) => {
+        // A save can finish while the history request is in flight.
+        const byId = new Map([...state.maintenanceLogs, ...logs].map((log) => [log.id, log]));
+        return { maintenanceLogs: Array.from(byId.values()), maintenanceLogsStatus: 'ready' };
+      });
+    } catch (error) {
+      console.warn('Failed to load maintenance history:', error);
+      set({ maintenanceLogsStatus: 'error' });
+    }
   },
 
   // Load all flights from database
@@ -423,6 +435,7 @@ export const useFlightStore = create<FlightState>((set, get) => ({
 
   loadOverview: async () => {
     set({ isLoading: true, error: null });
+    void get().loadMaintenanceLogs();
     try {
       const stats = await api.getOverviewStats();
       set({ overviewStats: stats, isLoading: false });

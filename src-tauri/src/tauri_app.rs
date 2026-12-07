@@ -10,7 +10,8 @@ use crate::api::DjiApi;
 use crate::database::{self, Database, DatabaseError};
 use crate::models::{
     BatteryHealthPoint, BatteryUsage, DroneUsage, Flight, FlightDataResponse, FlightDateCount,
-    FlightTag, ImportResult, OverviewStats, TelemetryData, TopDistanceFlight, TopFlight,
+    FlightTag, ImportResult, MaintenanceLog, NewMaintenanceLog, OverviewStats, TelemetryData,
+    TopDistanceFlight, TopFlight,
 };
 use crate::parser::LogParser;
 use crate::profile_auth;
@@ -839,6 +840,27 @@ pub async fn get_overview_stats(state: State<'_, AppState>) -> Result<OverviewSt
         stats.total_distance_m
     );
     Ok(stats)
+}
+
+#[tauri::command]
+pub async fn get_maintenance_logs(state: State<'_, AppState>) -> Result<Vec<MaintenanceLog>, String> {
+    state
+        .db_authenticated()?
+        .run_blocking(Database::get_maintenance_logs)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn add_maintenance_log(
+    entry: NewMaintenanceLog,
+    state: State<'_, AppState>,
+) -> Result<MaintenanceLog, String> {
+    state
+        .db_authenticated()?
+        .run_blocking(move |db| db.add_maintenance_log(entry))
+        .await
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -2047,6 +2069,8 @@ pub fn run() {
             get_flight_detail_page,
             get_equipment_usage,
             get_overview_stats,
+            get_maintenance_logs,
+            add_maintenance_log,
             get_battery_full_capacity_history,
             delete_flight,
             delete_all_flights,

@@ -9,6 +9,18 @@ export interface FlightTag {
   tagType: 'auto' | 'manual';
 }
 
+export interface MaintenanceLog {
+  id: string;
+  equipmentType: 'battery' | 'aircraft';
+  serials: string[];
+  maintenanceDate: string;
+  resetAt: number;
+  recordedAt: number;
+  comment: string | null;
+}
+
+export type NewMaintenanceLog = Omit<MaintenanceLog, 'id' | 'recordedAt'>;
+
 /** Flight metadata for list display */
 export interface Flight {
   batteries?: BatteryInfo[];
