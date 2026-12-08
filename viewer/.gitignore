@@ -1,0 +1,4 @@
+dist/
+server/target/
+# Copied from src-tauri/Cargo.lock at build time
+server/Cargo.lock
