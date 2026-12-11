@@ -359,12 +359,43 @@ All flight data (DuckDB database, cached decryption keys, and optionally uploade
 
 When `KEEP_UPLOADED_FILES=true` is set, original log files are preserved in an `uploaded` subfolder using their SHA256 hash as filename for deduplication.
 
+### Container security
+
+The container does not run anything as root:
+
+- **Non-root:** On startup, the entrypoint gives the data directory (`/data/drone-logbook`) to an unprivileged user (UID/GID `1000` by default, set with `PUID`/`PGID`) and then starts Nginx and the API server as that user. Nginx still listens on port `80`, so existing port mappings and reverse proxies keep working.
+- **Read-only root filesystem:** The image works with a read-only root filesystem. The only writable paths are the data volume, any folders you mount yourself, and `/tmp`. Python does not write bytecode files.
+- **No privilege escalation:** `no-new-privileges` blocks setuid-style escalation, and `pids_limit` limits fork bombs.
+
+The provided compose files enable all of this. With `docker run`, add the same options:
+
+```bash
+docker run -d \
+  -p 8080:80 \
+  -v drone-data:/data/drone-logbook \
+  --read-only \
+  --tmpfs /tmp:size=1g,mode=1777 \
+  --security-opt no-new-privileges:true \
+  --pids-limit 512 \
+  --name open-dronelog \
+  ghcr.io/arpanghosh8453/open-dronelog:latest
+```
+
+> [!NOTE]
+> `/tmp` holds uploads, backup/restore archives and custom-parser output. A backup contains a full export of the database, so size the tmpfs above your largest backup (the compose files use `1g`), or mount a host directory or volume on `/tmp` instead.
+
+**Upgrading an existing deployment** needs no manual steps. On the first start, the container changes the ownership of the existing data volume to `PUID:PGID`. This also applies to a host folder mounted inside the data directory, such as `uploaded`. A mounted sync folder (`SYNC_LOGS_PATH`) is not changed, so its files must be readable by `PUID`/`PGID` (the usual `644` permissions are fine).
+
+**Running fully non-root (for example in Kubernetes).** You can also start the container directly as a non-root user (`user: "1000:1000"` in compose, or `runAsUser`/`runAsGroup` in Kubernetes). The data directory must then already be writable by that user, because the entrypoint can't change its ownership. In this mode, the container can also run with all capabilities dropped (`cap_drop: [ALL]`). Port `80` works as non-root because Docker lets unprivileged users bind low ports inside containers by default. If your runtime doesn't (the container exits with an error saying so), set `LISTEN_PORT` to a port such as `8080` and update the port mapping, or set the sysctl `net.ipv4.ip_unprivileged_port_start=0` for the container.
+
 ### Environment variables
 
 | Variable        | Default                | Description                                                                 |
 |-----------------|------------------------|-----------------------------------------------------------------------------|
 | `DATA_DIR`      | `/data/drone-logbook`  | Database and config storage                                                 |
 | `RUST_LOG`      | `info`                 | Log level (debug, info, warn)                                               |
+| `PUID` / `PGID` | `1000` / `1000`       | Unprivileged user and group that Nginx and the API server run as. See [Container security](#container-security). |
+| `LISTEN_PORT`   | `80`                   | Port Nginx listens on inside the container. Change it only if your container runtime doesn't let unprivileged users bind port 80. |
 | `DJI_API_KEY`   | (bundled default)      | Set your own for better rate limits. See [How to obtain your own DJI Developer API key](#how-to-obtain-your-own-dji-developer-api-key). |
 | `SYNC_LOGS_PATH`| (not set)              | Path to internal folder for automatic log import (e.g., `/sync-logs`)       |
 | `SYNC_INTERVAL` | (not set)              | Cron expression for scheduled sync (e.g., `0 0 */8 * * *` for every 8 hours)|
@@ -574,7 +605,8 @@ npm run context:check
 │       └── api.ts           # Backend adapter (invoke/fetch)
 │
 ├── docker/                  # DOCKER CONFIG
-│   ├── nginx.conf           # Nginx reverse proxy config
+│   ├── nginx-main.conf      # Nginx main config (non-root, read-only rootfs)
+│   ├── nginx.conf           # Nginx site config: reverse proxy and static files
 │   └── entrypoint.sh        # Container startup script
 │
 ├── Dockerfile               # Multi-stage build
