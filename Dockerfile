@@ -118,6 +118,8 @@ ENV DATA_DIR=/data/drone-logbook
 ENV PORT=3001
 ENV HOST=127.0.0.1
 ENV RUST_LOG=DEBUG
+# Don't write .pyc files, so custom parsers work with a read-only rootfs.
+ENV PYTHONDONTWRITEBYTECODE=1
 # Unprivileged user/group that runs Nginx and the API server, and the port
 # Nginx listens on (see docker/entrypoint.sh).
 ENV PUID=1000
