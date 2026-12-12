@@ -144,6 +144,26 @@ export interface FlightDetails {
 }
 export interface DetailPage { total: number; rows: DetailSample[]; distinctAircraft?: number }
 
+export interface AdsbAircraftSummary {
+  icao: string;
+  firstSeenMs: number;
+  lastSeenMs: number;
+  closest: number | null;
+  altitudeAtClosest: number | null;
+  minAltitude: number | null;
+  maxAltitude: number | null;
+  minHeading: number | null;
+  maxHeading: number | null;
+  minWarning: number | null;
+  maxWarning: number | null;
+}
+
+export interface AdsbSummaryPage {
+  total: number;
+  flightStartMs: number | null;
+  rows: AdsbAircraftSummary[];
+}
+
 export interface BatteryUsage {
   batterySerial: string;
   flightCount: number;

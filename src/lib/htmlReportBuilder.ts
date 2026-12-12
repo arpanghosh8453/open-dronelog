@@ -6,6 +6,7 @@
  * Layout uses grouped cards per flight for A4 print readability.
  */
 
+import type { TFunction } from 'i18next';
 import type { Flight, FlightDataResponse, TelemetryData } from '@/types';
 import type { WeatherData } from '@/lib/weather';
 import {
@@ -409,7 +410,7 @@ export interface ReportOptions {
   dateLocale?: string;
   appLanguage?: string;
   timeFormat?: '12h' | '24h';
-  t?: (key: string, options?: any) => string;
+  t?: TFunction;
 }
 
 interface ComponentGroup {
@@ -431,7 +432,7 @@ function buildFlightColumns(
   dateLocale?: string,
   lang?: string,
   hour12?: boolean,
-  t?: (key: string, options?: any) => string,
+  t?: TFunction,
 ): FlightColumn[] {
   const columns: FlightColumn[] = [];
   const tr = (key: string, fallback: string) => t ? t(key) : fallback;

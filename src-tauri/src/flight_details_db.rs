@@ -187,6 +187,85 @@ impl Database {
         let limit = limit.clamp(1, 2000);
         let conn = self.conn.lock().unwrap();
         let filter="flight_id = ? AND kind = ? AND (? IS NULL OR slot = ?) AND (? IS NULL OR timestamp_ms >= ?) AND (? IS NULL OR timestamp_ms <= ?) AND (? IS NULL OR upper(json_extract_string(payload, '$.icao')) = upper(?))";
+        if kind == "adsb_summary" {
+            let (total, flight_start_ms): (i64, Option<i64>) = conn.query_row(
+                &format!(
+                    "SELECT (SELECT count(DISTINCT upper(json_extract_string(payload, '$.icao')))
+                             FROM flight_detail_samples WHERE {filter}), epoch_ms(start_time)
+                     FROM flights WHERE id = ?"
+                ),
+                params![
+                    flight_id, "adsb", slot, slot, start_ms, start_ms, end_ms, end_ms, aircraft,
+                    aircraft, flight_id
+                ],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?;
+            let order = match sort {
+                Some("-time") => "last_seen DESC",
+                Some("distance") => "closest ASC NULLS LAST, first_seen",
+                Some("-distance") => "closest DESC NULLS LAST, first_seen",
+                _ => "first_seen",
+            };
+            let mut stmt = conn.prepare(&format!(
+                r#"
+                WITH observations AS (
+                    SELECT upper(json_extract_string(payload, '$.icao')) AS icao,
+                           timestamp_ms, ordinal,
+                           try_cast(json_extract(payload, '$.distance') AS DOUBLE) AS distance,
+                           try_cast(json_extract(payload, '$.altitude') AS DOUBLE) AS altitude,
+                           try_cast(json_extract(payload, '$.heading') AS DOUBLE) AS heading,
+                           try_cast(json_extract(payload, '$.warningLevel') AS INTEGER) AS warning
+                    FROM flight_detail_samples
+                    WHERE {filter}
+                )
+                SELECT icao, min(timestamp_ms) AS first_seen, max(timestamp_ms) AS last_seen,
+                       min(distance) AS closest,
+                       first(altitude ORDER BY distance, timestamp_ms, ordinal)
+                           FILTER (WHERE distance IS NOT NULL) AS altitude_at_closest,
+                       min(altitude), max(altitude), min(heading), max(heading),
+                       min(warning), max(warning)
+                FROM observations
+                WHERE icao IS NOT NULL
+                GROUP BY icao
+                ORDER BY {order}, icao
+                LIMIT ? OFFSET ?
+                "#
+            ))?;
+            let rows = stmt
+                .query_map(
+                    params![
+                        flight_id,
+                        "adsb",
+                        slot,
+                        slot,
+                        start_ms,
+                        start_ms,
+                        end_ms,
+                        end_ms,
+                        aircraft,
+                        aircraft,
+                        limit as i64,
+                        offset.min(i64::MAX as usize) as i64
+                    ],
+                    |row| {
+                        Ok(json!({
+                            "icao": row.get::<_, String>(0)?,
+                            "firstSeenMs": row.get::<_, i64>(1)?,
+                            "lastSeenMs": row.get::<_, i64>(2)?,
+                            "closest": row.get::<_, Option<f64>>(3)?,
+                            "altitudeAtClosest": row.get::<_, Option<f64>>(4)?,
+                            "minAltitude": row.get::<_, Option<f64>>(5)?,
+                            "maxAltitude": row.get::<_, Option<f64>>(6)?,
+                            "minHeading": row.get::<_, Option<f64>>(7)?,
+                            "maxHeading": row.get::<_, Option<f64>>(8)?,
+                            "minWarning": row.get::<_, Option<i32>>(9)?,
+                            "maxWarning": row.get::<_, Option<i32>>(10)?,
+                        }))
+                    },
+                )?
+                .collect::<Result<Vec<_>, _>>()?;
+            return Ok(json!({"total": total, "rows": rows, "flightStartMs": flight_start_ms}));
+        }
         let total: i64 = conn.query_row(
             &format!("SELECT count(*) FROM flight_detail_samples WHERE {filter}"),
             params![
@@ -233,6 +312,86 @@ impl Database {
             )?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(json!({"total":total,"rows":rows,"distinctAircraft":aircraft_count}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adsb_summary_groups_filtered_observations_before_pagination() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::new(dir.path().to_path_buf(), "default").unwrap();
+        {
+            let conn = db.conn.lock().unwrap();
+            conn.execute_batch(
+                r#"
+                INSERT INTO flights (id, file_name, display_name, start_time)
+                VALUES (1, 'flight', 'flight', '2025-01-01 00:00:00+00');
+                INSERT INTO flight_detail_samples VALUES
+                (1, 0, 'adsb', 0, 1000, '{"icao":"abc123","distance":2000,"altitude":-5,"heading":80,"warningLevel":1}'),
+                (1, 1, 'adsb', 0, 2000, '{"icao":"ABC123","distance":500,"altitude":125,"heading":140,"warningLevel":3}'),
+                (1, 2, 'adsb', 0, 3000, '{"icao":"ABC123","distance":500,"altitude":200,"heading":100,"warningLevel":2}'),
+                (1, 3, 'adsb', 0, 1500, '{"icao":"DEF456","distance":900,"altitude":null,"heading":90,"warningLevel":1}'),
+                (1, 4, 'adsb', 0, 2500, '{"icao":"DEF456","distance":1000,"altitude":500,"heading":90,"warningLevel":1}'),
+                (2, 0, 'adsb', 0, 500, '{"icao":"ABC123","distance":1,"altitude":2}');
+                "#,
+            )
+            .unwrap();
+        }
+
+        let page = |offset, start, end, aircraft, sort| {
+            db.get_detail_page(
+                1,
+                "adsb_summary",
+                None,
+                offset,
+                1,
+                start,
+                end,
+                aircraft,
+                sort,
+            )
+            .unwrap()
+        };
+        let first = page(0, None, None, None, Some("distance"));
+        assert_eq!(first["total"], 2);
+        assert_eq!(first["flightStartMs"], 1_735_689_600_000_i64);
+        assert_eq!(
+            first["rows"],
+            json!([{
+                "icao": "ABC123", "firstSeenMs": 1000, "lastSeenMs": 3000,
+                "closest": 500.0, "altitudeAtClosest": 125.0,
+                "minAltitude": -5.0, "maxAltitude": 200.0,
+                "minHeading": 80.0, "maxHeading": 140.0, "minWarning": 1, "maxWarning": 3,
+            }])
+        );
+        let second = page(1, None, None, None, Some("distance"));
+        assert_eq!(second["rows"][0]["icao"], "DEF456");
+        assert!(second["rows"][0]["altitudeAtClosest"].is_null());
+        assert_eq!(second["rows"][0]["maxAltitude"], 500.0);
+        assert_eq!(
+            page(0, None, None, None, Some("-distance"))["rows"][0]["icao"],
+            "DEF456"
+        );
+        assert_eq!(
+            page(0, None, None, None, Some("-time"))["rows"][0]["icao"],
+            "ABC123"
+        );
+
+        let filtered = page(0, Some(1000), Some(1500), Some("abc123"), Some("time"));
+        assert_eq!(filtered["total"], 1);
+        assert_eq!(filtered["rows"][0]["firstSeenMs"], 1000);
+        assert_eq!(filtered["rows"][0]["lastSeenMs"], 1000);
+        assert_eq!(filtered["rows"][0]["altitudeAtClosest"], -5.0);
+        assert_eq!(page(1, None, None, Some("abc123"), None)["rows"], json!([]));
+
+        let raw = db
+            .get_detail_page(1, "adsb", None, 0, 1, None, None, None, None)
+            .unwrap();
+        assert_eq!(raw["total"], 5);
+        assert_eq!(raw["rows"][0]["value"]["icao"], "abc123");
     }
 }
 

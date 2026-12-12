@@ -56,6 +56,8 @@
 .detail-table-scroll :is(th,td) { padding: .65rem .75rem; text-align: left; border-bottom: 1px solid var(--ui-border); white-space: nowrap; }
 .detail-table-scroll thead th { position: sticky; top: 0; background: var(--ui-raised); font-weight: 600; }
 .detail-table-scroll tbody tr:hover { background: var(--ui-hover); }
+.flight-detail-dialog .detail-table-scroll a { color: rgb(var(--drone-primary)); text-decoration: underline; text-underline-offset: 3px; }
+.flight-detail-dialog .detail-table-scroll a:focus-visible { outline: 2px solid rgb(var(--drone-primary)); outline-offset: 3px; }
 .detail-table-scroll caption { text-align: left; padding-bottom: .75rem; }
 .detail-equipment-filters { margin-top: 1.25rem; }
 .detail-usage { max-height: none; }

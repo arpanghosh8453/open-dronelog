@@ -13,20 +13,18 @@ import { ensureAmPmUpperCase, speedMultiplierFromMs } from '@/lib/utils';
 import { computeDistanceToHomeSeries } from '@/lib/exportUtils';
 import { TELEMETRY_FIELDS, getFieldData, getFieldDef, getFieldUnit, resolveUnitForField, type TelemetryFieldDef } from '@/lib/telemetryFields';
 import { useFlightStore } from '@/stores/flightStore';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import ColorPickerModal from '@/components/dashboard/ColorPickerModal';
 import { useIsMobileRuntime } from '@/hooks/platform/useIsMobileRuntime';
 import { chartFontFamily } from '@/lib/chartTheme';
 import { MapSyncToggle } from './MapSyncToggle';
 
-/** Translation function type for passing to chart builders */
-type TFn = (key: string, options?: any) => string;
-
 /** Maximum null-gap duration to visually bridge in charts (display only). */
 const MAX_DISPLAY_JOIN_GAP_SECONDS = 5.0;
 
 /** Get a descriptive category label for a unit when multiple series share it */
-function getUnitCategoryLabel(unit: string, t: TFn): string {
+function getUnitCategoryLabel(unit: string, t: TFunction): string {
   const unitCategories: Record<string, string> = {
     'm': t('telemetry.distanceM'),
     'ft': t('telemetry.distanceFt'),
@@ -113,7 +111,7 @@ function createDynamicChart(
   splitLineColor: string,
   tooltipFormatter: TooltipFormatter,
   tooltipColors: TooltipColors,
-  t: TFn,
+  t: TFunction,
   colorOverrides?: Record<string, string>
 ): EChartsOption | null {
   if (selectedFieldIds.length === 0) return null;
@@ -1409,7 +1407,7 @@ function createAltitudeSpeedChart(
   splitLineColor: string,
   tooltipFormatter: TooltipFormatter,
   tooltipColors: TooltipColors,
-  t: TFn
+  t: TFunction
 ): EChartsOption {
   const hasHeight = data.height.some((val) => val !== null);
   const fallbackHeight = data.altitude ?? [];
@@ -1563,7 +1561,7 @@ function createBatteryChart(
   splitLineColor: string,
   tooltipFormatter: TooltipFormatter,
   tooltipColors: TooltipColors,
-  t: TFn
+  t: TFunction
 ): EChartsOption {
   const batteryRange = computeRange(data.battery, { clampMin: 0, clampMax: 100 });
   const voltageRange = computeRange(data.batteryVoltage);
@@ -1736,7 +1734,7 @@ function createCellVoltageChart(
   splitLineColor: string,
   tooltipFormatter: TooltipFormatter,
   tooltipColors: TooltipColors,
-  t: TFn
+  t: TFunction
 ): EChartsOption | null {
   // Determine the number of cells from the first non-null entry
   const cellVoltages = data.cellVoltages;
@@ -1834,7 +1832,7 @@ function createAttitudeChart(
   splitLineColor: string,
   tooltipFormatter: TooltipFormatter,
   tooltipColors: TooltipColors,
-  t: TFn
+  t: TFunction
 ): EChartsOption {
   const attitudeRange = computeRange([
     ...data.pitch,
@@ -1931,7 +1929,7 @@ function createGimbalChart(
   splitLineColor: string,
   tooltipFormatter: TooltipFormatter,
   tooltipColors: TooltipColors,
-  t: TFn
+  t: TFunction
 ): EChartsOption {
   const gimbalPitch = data.gimbalPitch ?? [];
   const gimbalRoll = data.gimbalRoll ?? [];
@@ -2032,7 +2030,7 @@ function createRcSignalChart(
   splitLineColor: string,
   tooltipFormatter: TooltipFormatter,
   tooltipColors: TooltipColors,
-  t: TFn
+  t: TFunction
 ): EChartsOption {
   const sanitizeRcSeries = (series?: (number | null)[]): (number | null)[] =>
     (series ?? []).map((val) => (val === 0 ? null : val));
@@ -2142,7 +2140,7 @@ function createDistanceToHomeChart(
   splitLineColor: string,
   tooltipFormatter: TooltipFormatter,
   tooltipColors: TooltipColors,
-  t: TFn
+  t: TFunction
 ): EChartsOption {
   const distances = computeDistanceToHomeSeries(data);
   const distanceSeries =
@@ -2211,7 +2209,7 @@ function createVelocityChart(
   splitLineColor: string,
   tooltipFormatter: TooltipFormatter,
   tooltipColors: TooltipColors,
-  t: TFn
+  t: TFunction
 ): EChartsOption {
   const velocityX = data.velocityX ?? [];
   const velocityY = data.velocityY ?? [];
@@ -2315,7 +2313,7 @@ function createGpsChart(
   splitLineColor: string,
   tooltipFormatter: TooltipFormatter,
   tooltipColors: TooltipColors,
-  t: TFn
+  t: TFunction
 ): EChartsOption {
   const gpsRange = computeRange(data.satellites, { clampMin: 0 });
   return {

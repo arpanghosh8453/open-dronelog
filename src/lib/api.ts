@@ -11,7 +11,7 @@
  */
 
 import type {
-  DroneUsage, Flight, FlightDataResponse, FlightTag, ImportResult, MaintenanceLog, NewMaintenanceLog, OverviewStats,
+  AdsbSummaryPage, DetailPage, DroneUsage, Flight, FlightDataResponse, FlightTag, ImportResult, MaintenanceLog, NewMaintenanceLog, OverviewStats,
 } from '@/types';
 
 const isWeb = import.meta.env.VITE_BACKEND === 'web';
@@ -192,7 +192,26 @@ export async function getFlightData(
   }) as Promise<FlightDataResponse>;
 }
 
-export async function getFlightDetailPage(flightId: number, kind: string, options: { slot?: number; offset?: number; limit?: number; startMs?: number; endMs?: number; aircraft?: string; sort?: string; signal?: AbortSignal } = {}): Promise<import('@/types').DetailPage> {
+interface FlightDetailPageOptions {
+  slot?: number;
+  offset?: number;
+  limit?: number;
+  startMs?: number;
+  endMs?: number;
+  aircraft?: string;
+  sort?: string;
+  signal?: AbortSignal;
+}
+
+export function getAdsbSummaryPage(flightId: number, options: FlightDetailPageOptions): Promise<AdsbSummaryPage> {
+  return fetchFlightDetailPage(flightId, 'adsb_summary', options);
+}
+
+export function getFlightDetailPage(flightId: number, kind: string, options: FlightDetailPageOptions = {}): Promise<DetailPage> {
+  return fetchFlightDetailPage(flightId, kind, options);
+}
+
+async function fetchFlightDetailPage<T>(flightId: number, kind: string, options: FlightDetailPageOptions): Promise<T> {
   if (isWeb) {
     const params = new URLSearchParams({ flight_id: String(flightId), kind });
     for (const [key, value] of Object.entries({slot: options.slot, offset: options.offset, limit: options.limit, start_ms: options.startMs, end_ms: options.endMs, aircraft: options.aircraft, sort: options.sort})) {
@@ -201,7 +220,7 @@ export async function getFlightDetailPage(flightId: number, kind: string, option
     return fetchJson(`/flight_detail_page?${params}`, { signal: options.signal });
   }
   const invoke = await getTauriInvoke();
-  return invoke('get_flight_detail_page', { flightId, kind, slot: options.slot ?? null, offset: options.offset ?? 0, limit: options.limit ?? 500, startMs: options.startMs ?? null, endMs: options.endMs ?? null, aircraft: options.aircraft || null, sort: options.sort ?? null }) as Promise<import('@/types').DetailPage>;
+  return invoke('get_flight_detail_page', { flightId, kind, slot: options.slot ?? null, offset: options.offset ?? 0, limit: options.limit ?? 500, startMs: options.startMs ?? null, endMs: options.endMs ?? null, aircraft: options.aircraft || null, sort: options.sort ?? null }) as Promise<T>;
 }
 
 /**
