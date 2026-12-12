@@ -16,6 +16,10 @@ services:
       # - /path/to/your/drone/logs/on/host/device:/data/drone-logbook/uploaded
     environment:
       - DATA_DIR=/data/drone-logbook
+      # Nginx and the API server run as this unprivileged user/group (default 1000:1000).
+      # On startup, the data directory is chown'ed to it if needed.
+      # - PUID=1000
+      # - PGID=1000
       # External agent access is disabled unless explicitly enabled.
       - ODL_MCP_ENABLED=${ODL_MCP_ENABLED:-false}
       # Optional public URL shown in Settings (include any reverse-proxy prefix).
@@ -42,6 +46,20 @@ services:
       # This is only applied when the default profile does not already have a password.
       # - DEFAULT_PROFILE_PASSWORD=your_default_profile_password_here
     restart: unless-stopped
+    # --- Hardening ---
+    # Read-only root filesystem: the only writable paths are the data volume,
+    # any folders you mount yourself, and /tmp.
+    read_only: true
+    # Scratch space for uploads, backup/restore archives and parser output.
+    # It lives in RAM: size it above your largest backup, or mount a host
+    # directory or volume on /tmp instead.
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    # Block setuid-style privilege escalation.
+    security_opt:
+      - no-new-privileges:true
+    # Limit the number of processes/threads (protects against fork bombs).
+    pids_limit: 512
 
 volumes:
   drone-data:

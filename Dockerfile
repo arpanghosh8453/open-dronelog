@@ -100,21 +100,31 @@ COPY --from=backend-builder /build/src-tauri/target/release/open-dronelog /app/o
 # Copy frontend build
 COPY --from=frontend-builder /build/dist /usr/share/nginx/html
 
-# Copy nginx config
-COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+# Copy nginx config. The main config runs Nginx without root and keeps all
+# writable state in /tmp; the site config is a template for the listen port.
+COPY docker/nginx-main.conf /etc/nginx/nginx.conf
+COPY docker/nginx.conf /etc/nginx/templates/default.conf.template
 
 # Copy entrypoint
 COPY docker/entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh
 
-# Create data directory
-RUN mkdir -p /data/drone-logbook
+# Create data directory, owned by the default unprivileged user so that new
+# volumes are writable even when the container is started as non-root.
+RUN mkdir -p /data/drone-logbook && chown 1000:1000 /data/drone-logbook
 
 # Environment variables
 ENV DATA_DIR=/data/drone-logbook
 ENV PORT=3001
 ENV HOST=127.0.0.1
 ENV RUST_LOG=DEBUG
+# Don't write .pyc files, so custom parsers work with a read-only rootfs.
+ENV PYTHONDONTWRITEBYTECODE=1
+# Unprivileged user/group that runs Nginx and the API server, and the port
+# Nginx listens on (see docker/entrypoint.sh).
+ENV PUID=1000
+ENV PGID=1000
+ENV LISTEN_PORT=80
 
 # Expose HTTP port
 EXPOSE 80
