@@ -1,8 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FiX, FiChevronLeft, FiChevronRight, FiRefreshCw } from 'react-icons/fi';
-import { openUrl } from '@tauri-apps/plugin-opener';
-import { getAdsbSummaryPage, isWebMode } from '@/lib/api';
+import { getAdsbSummaryPage } from '@/lib/api';
 import { useFlightStore } from '@/stores/flightStore';
 import { flightDetailUnit } from '@/lib/flightDetailUnits';
 import { formatDistance } from '@/lib/utils';
@@ -104,11 +103,7 @@ export function AdsbDialog({ flightId, onClose }: { flightId: number; onClose: (
         <tbody>{page.rows.map(row => {
           const href = aircraftUrl(row.icao, page.flightStartMs, row.firstSeenMs);
           return <tr key={row.icao}>
-            <th scope="row"><a href={href} target="_blank" rel="noopener noreferrer" onClick={event => {
-              if (isWebMode()) return;
-              event.preventDefault();
-              void openUrl(href).catch(() => window.open(href, '_blank', 'noopener,noreferrer'));
-            }}>{row.icao}</a></th>
+            <th scope="row"><a href={href} target="_blank" rel="noopener noreferrer">{row.icao}</a></th>
             <td>{formatRange(row.firstSeenMs, row.lastSeenMs, flightOffset)}</td>
             <td>{row.closest === null ? '—' : formatDistance(row.closest, prefs.distance, locale)}</td>
             <td>{row.altitudeAtClosest === null ? '—' : `${altitudeNumber(row.altitudeAtClosest)} ${altitude.unit}`}</td>
