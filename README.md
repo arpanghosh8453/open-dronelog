@@ -242,6 +242,14 @@ Need more than a shared container? **Hostinger** deploys **Open Drone Log** in o
     </a>
 </p>
 
+**Weeny Cloud** deploys **Open Drone Log** on a VPS with one click. Your team can import and review flight logs through a private HTTPS URL, and the logs stay on persistent storage.
+
+<p align="center">
+    <a href="https://weeny.cloud/deploy/open-dronelog">
+        <img alt="Deploy on Weeny Cloud" src="./.github/deploy-weeny.svg" height="48"/>
+    </a>
+</p>
+
 ### macOS Users: "Damaged File" Error Fix
 
 <img width="320" height="311" alt="image" src="https://github.com/user-attachments/assets/2787ffff-9961-433c-898a-b548c738f1a2" />
